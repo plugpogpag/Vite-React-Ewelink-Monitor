@@ -1,0 +1,264 @@
+import { lazy, Suspense, useMemo, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Empty,
+  Row,
+  Segmented,
+  Select,
+  Space,
+  Spin,
+  Typography,
+} from 'antd';
+import LogoutOutlined from '@ant-design/icons/es/icons/LogoutOutlined';
+import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
+import SettingOutlined from '@ant-design/icons/es/icons/SettingOutlined';
+import { useQueryClient } from '@tanstack/react-query';
+import AppShell from '@/components/AppShell';
+import DeviceCard from '@/components/DeviceCard';
+import { useFamiliesQuery } from '@/hooks/useAuthQuery';
+import { useDevicesQuery } from '@/hooks/useDevicesQuery';
+import { useDeviceStatusesFromDevices } from '@/hooks/useDeviceStatusesFromDevices';
+import { useDeviceRealtimeSync } from '@/hooks/useDeviceRealtimeSync';
+import { logout } from '@/utils/api';
+import { classifyDevice } from '@/utils/deviceKind';
+import { tokens } from '@/theme/theme';
+import WsMonitorPanel from '@/pages/popup/WsMonitorPanel';
+
+const BillingPopupSummary = lazy(() => import('@/pages/billing/BillingPopupSummary'));
+
+const { Text } = Typography;
+
+type PopupTab = 'devices' | 'billing' | 'monitor';
+
+function BillingTabFallback() {
+  return (
+    <div style={{ textAlign: 'center', padding: 24 }}>
+      <Spin tip="กำลังโหลดสรุปบิล…" />
+    </div>
+  );
+}
+
+export default function DashboardView() {
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<PopupTab>('devices');
+  const { data: families = [], isLoading: familiesLoading } = useFamiliesQuery(true);
+  const [familyId, setFamilyId] = useState<string | undefined>();
+
+  const activeFamilyId = familyId ?? families[0]?.id;
+
+  const {
+    data: devices = [],
+    isLoading: devicesLoading,
+    isFetching: devicesFetching,
+    refetch: refetchDevices,
+  } = useDevicesQuery(activeFamilyId);
+
+  const { data: statusMap = {}, dataUpdatedAt: statusesUpdatedAt } =
+    useDeviceStatusesFromDevices(devices);
+
+  const statusDeviceIds = useMemo(
+    () => devices.map((d) => d.itemData.deviceid),
+    [devices],
+  );
+
+  const onlineCount = devices.filter((d) => {
+    const id = d.itemData.deviceid;
+    const status = statusMap[id];
+    return (status?.online ?? d.itemData.online) === true;
+  }).length;
+
+  const handleLogout = async () => {
+    await logout();
+    queryClient.clear();
+  };
+
+  const handleRefresh = () => {
+    void refetchDevices();
+  };
+
+  const listLoading = familiesLoading || devicesLoading;
+  const listFetching = devicesFetching;
+
+  const wsUserApikey = useMemo(() => {
+    for (const d of devices) {
+      if (d.itemData.apikey) return d.itemData.apikey;
+    }
+    return undefined;
+  }, [devices]);
+
+  useDeviceRealtimeSync(
+    (tab === 'devices' || tab === 'monitor') &&
+      !devicesLoading &&
+      Boolean(wsUserApikey),
+    wsUserApikey,
+  );
+
+  return (
+    <AppShell
+      title="แดชบอร์ด"
+      subtitle="อุปกรณ์ eWeLink และสรุปบิล"
+      extra={
+        <Space size={8}>
+          <Button
+            size="small"
+            icon={<SettingOutlined />}
+            onClick={() => chrome.runtime.openOptionsPage()}
+          />
+          <Button
+            size="small"
+            icon={<ReloadOutlined />}
+            onClick={handleRefresh}
+            loading={listFetching}
+          >
+            รีเฟรช
+          </Button>
+          <Button
+            size="small"
+            danger
+            icon={<LogoutOutlined />}
+            onClick={() => void handleLogout()}
+          >
+            ออก
+          </Button>
+        </Space>
+      }
+    >
+      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Segmented
+          block
+          value={tab}
+          onChange={(v) => setTab(v as PopupTab)}
+          options={[
+            { label: 'อุปกรณ์', value: 'devices' },
+            { label: 'บิล', value: 'billing' },
+            { label: 'Monitor', value: 'monitor' },
+          ]}
+        />
+
+        {tab === 'billing' ? (
+          <Suspense fallback={<BillingTabFallback />}>
+            <BillingPopupSummary />
+          </Suspense>
+        ) : tab === 'monitor' ? (
+          !wsUserApikey ? (
+            listLoading ? (
+              <div style={{ textAlign: 'center', padding: 24 }}>
+                <Spin tip="รอรายการอุปกรณ์…" />
+              </div>
+            ) : (
+              <Empty description="ไม่พบ apikey จากอุปกรณ์ — เชื่อมต่อ/รีเฟรชรายการก่อน" />
+            )
+          ) : (
+            <WsMonitorPanel />
+          )
+        ) : (
+          <>
+            <Row gutter={12}>
+              <Col span={8}>
+                <Card
+                  size="small"
+                  style={{ borderColor: tokens.border, textAlign: 'center' }}
+                  styles={{ body: { padding: '10px 8px' } }}
+                >
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                    ทั้งหมด
+                  </Text>
+                  <Text
+                    strong
+                    style={{ fontSize: 22, lineHeight: 1.3, color: tokens.brand.primary }}
+                  >
+                    {devices.length}
+                  </Text>
+                </Card>
+              </Col>
+              <Col span={8}>
+                <Card
+                  size="small"
+                  style={{ borderColor: tokens.border, textAlign: 'center' }}
+                  styles={{ body: { padding: '10px 8px' } }}
+                >
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                    ออนไลน์
+                  </Text>
+                  <Text
+                    strong
+                    style={{ fontSize: 22, lineHeight: 1.3, color: tokens.brand.success }}
+                  >
+                    {onlineCount}
+                  </Text>
+                </Card>
+              </Col>
+              <Col span={8}>
+                <Card
+                  size="small"
+                  style={{ borderColor: tokens.border, textAlign: 'center' }}
+                  styles={{ body: { padding: '10px 8px' } }}
+                >
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                    ออฟไลน์
+                  </Text>
+                  <Text
+                    strong
+                    style={{ fontSize: 22, lineHeight: 1.3, color: tokens.brand.slate500 }}
+                  >
+                    {devices.length - onlineCount}
+                  </Text>
+                </Card>
+              </Col>
+            </Row>
+
+            {families.length > 1 ? (
+              <Select
+                style={{ width: '100%' }}
+                placeholder="เลือกบ้าน"
+                value={activeFamilyId}
+                onChange={setFamilyId}
+                options={families.map((f) => ({ value: f.id, label: f.name }))}
+              />
+            ) : null}
+
+            <Alert
+              type="info"
+              showIcon
+              style={{ fontSize: 12 }}
+              message="สถานะเริ่มต้นจากรายการอุปกรณ์ · อัปเดตสดผ่าน WebSocket"
+            />
+
+            {listLoading ? (
+              <div style={{ textAlign: 'center', padding: 32 }}>
+                <Spin tip="กำลังโหลดอุปกรณ์..." />
+              </div>
+            ) : null}
+
+            {!listLoading && devices.length === 0 ? (
+              <Empty description="ไม่พบอุปกรณ์ในบ้านนี้" />
+            ) : null}
+
+            <Row gutter={[12, 12]}>
+              {devices.map((device) => {
+                const id = device.itemData.deviceid;
+                const kind = classifyDevice(device.itemData);
+                const isMeter = kind === 'meter';
+                return (
+                  <Col key={id} span={24}>
+                    <DeviceCard
+                      device={device}
+                      statusDeviceIds={statusDeviceIds}
+                      status={statusMap[id]}
+                      statusLoading={false}
+                      statusFetching={false}
+                      dataUpdatedAt={isMeter ? statusesUpdatedAt : 0}
+                    />
+                  </Col>
+                );
+              })}
+            </Row>
+          </>
+        )}
+      </Space>
+    </AppShell>
+  );
+}

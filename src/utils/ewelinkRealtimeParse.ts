@@ -1,0 +1,40 @@
+/** Parse eWeLink cloud WebSocket push into a device status patch. */
+export function parseDevicePushMessage(msg: Record<string, unknown>): {
+  deviceId: string;
+  params?: Record<string, unknown>;
+  online?: boolean;
+} | null {
+  const deviceId =
+    typeof msg.deviceid === 'string'
+      ? msg.deviceid
+      : typeof msg.deviceId === 'string'
+        ? msg.deviceId
+        : null;
+  if (!deviceId) return null;
+
+  const action = typeof msg.action === 'string' ? msg.action : undefined;
+  const online = typeof msg.online === 'boolean' ? msg.online : undefined;
+
+  let params: Record<string, unknown> | undefined;
+  if (msg.params && typeof msg.params === 'object') {
+    params = msg.params as Record<string, unknown>;
+  } else if (msg.config && typeof msg.config === 'object') {
+    params = msg.config as Record<string, unknown>;
+  } else if (msg.itemData && typeof msg.itemData === 'object') {
+    const itemData = msg.itemData as Record<string, unknown>;
+    if (itemData.params && typeof itemData.params === 'object') {
+      params = itemData.params as Record<string, unknown>;
+    }
+  }
+
+  if (action === 'update' || action === 'sysmsg' || params || online !== undefined) {
+    return { deviceId, params, online };
+  }
+
+  return null;
+}
+
+export function isAuthHandshakeReply(msg: Record<string, unknown>): boolean {
+  if (msg.action === 'update' || msg.action === 'sysmsg') return false;
+  return msg.config !== undefined || msg.error === 0 || typeof msg.apikey === 'string';
+}

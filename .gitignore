@@ -1,0 +1,18 @@
+node_modules
+dist
+dist_chrome
+.env
+*.log
+.DS_Store
+*.tsbuildinfo
+
+# Chrome extension private key (public key lives in manifest.json "key")
+extension.pem
+.extension-public-key.txt
+.extension-id.txt
+
+# Unpacked team zip contents
+release/*-team/
+
+# Brainstorming visual companion
+.superpowers/
