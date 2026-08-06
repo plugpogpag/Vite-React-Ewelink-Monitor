@@ -1,0 +1,455 @@
+import { lazy, Suspense, useMemo, useState, type Key } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  DatePicker,
+  Segmented,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Typography,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import type { Dayjs } from 'dayjs';
+import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
+import {
+  pivotDailyHistoryFromHourly,
+  pivotHourlyHistory,
+  type DeviceHourSeries,
+  type PivotedHistoryRow,
+} from '@/billing/energyHistoryPivot';
+import { computeEnergyHistoryStats } from '@/billing/energyHistoryStats';
+import { hoursKwhHistoryDayBounds } from '@/billing/hoursKwhRows';
+import { bangkokMs } from '@/billing/cycle';
+import { formatKwh } from '@/billing/moneyFormat';
+import { useAuthStatusQuery, useFamiliesQuery } from '@/hooks/useAuthQuery';
+import { useDevicesQuery } from '@/hooks/useDevicesQuery';
+import { useHoursKwhHistoryMutation } from '@/hooks/useHoursKwhHistoryQuery';
+import { beDatePickerLocale } from '@/theme/dayjs';
+import { tokens } from '@/theme/theme';
+import { isEnergyMeterDevice } from './DeviceSelector';
+import EnergyHistoryStatStrip from './EnergyHistoryStatStrip';
+import type { ChartStyle } from './EnergyHistoryChart';
+
+const EnergyHistoryChart = lazy(() => import('./EnergyHistoryChart'));
+
+type ViewMode = 'day' | 'hour';
+
+const { Text } = Typography;
+const { RangePicker } = DatePicker;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EMPTY_SERIES: DeviceHourSeries[] = [];
+
+function startOfSelectedDayMs(d: Dayjs): number {
+  return bangkokMs(d.year(), d.month() + 1, d.date(), 0, 0);
+}
+
+function defaultRange(): [Dayjs, Dayjs] {
+  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
+  const start = maxDay.subtract(29, 'day');
+  return [start.isBefore(minDay, 'day') ? minDay : start, maxDay];
+}
+
+function lastNDaysRange(n: number): [Dayjs, Dayjs] {
+  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
+  const start = maxDay.subtract(n - 1, 'day');
+  return [start.isBefore(minDay, 'day') ? minDay : start, maxDay];
+}
+
+function clampSelectedRange(value: [Dayjs, Dayjs] | null): [Dayjs, Dayjs] | null {
+  if (!value?.[0] || !value[1]) return value;
+  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
+  let start = value[0];
+  let end = value[1];
+  if (start.isBefore(minDay, 'day')) start = minDay;
+  if (end.isBefore(minDay, 'day')) end = minDay;
+  if (start.isAfter(maxDay, 'day')) start = maxDay;
+  if (end.isAfter(maxDay, 'day')) end = maxDay;
+  if (end.isBefore(start, 'day')) end = start;
+  return [start, end];
+}
+
+function isHistoryDaySelectable(current: Dayjs): boolean {
+  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
+  const day = current.startOf('day');
+  return !day.isBefore(minDay, 'day') && !day.isAfter(maxDay, 'day');
+}
+
+export default function DailyKwhPanel() {
+  const { data: auth } = useAuthStatusQuery();
+  const authenticated = auth?.authenticated ?? false;
+  const { data: families = [] } = useFamiliesQuery(authenticated);
+  const familyId = families[0]?.id;
+  const { data: deviceList = [] } = useDevicesQuery(familyId);
+
+  const meters = useMemo(
+    () =>
+      deviceList
+        .filter((d) => isEnergyMeterDevice(d.itemData))
+        .map((d) => ({
+          id: d.itemData.deviceid,
+          name: d.itemData.name || d.itemData.deviceid,
+          model: d.itemData.productModel,
+          apikey: d.itemData.apikey,
+        })),
+    [deviceList],
+  );
+
+  const meterNameById = useMemo(
+    () => Object.fromEntries(meters.map((m) => [m.id, m.name])),
+    [meters],
+  );
+
+  const [deviceIds, setDeviceIds] = useState<string[]>([]);
+  const [viewMode, setViewMode] = useState<ViewMode>('day');
+  const [chartStyle, setChartStyle] = useState<ChartStyle>('line');
+  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(() => defaultRange());
+  
+  const mutation = useHoursKwhHistoryMutation();
+  const series = useMemo(
+    () => mutation.data?.series ?? EMPTY_SERIES,
+    [mutation.data?.series],
+  );
+  const fetchedAt = mutation.data?.fetchedAt ?? null;
+
+  const singleMeterId = meters.length === 1 ? meters[0]!.id : null;
+  if (singleMeterId && deviceIds.length === 0) {
+    setDeviceIds([singleMeterId]);
+  }
+
+  const rows = useMemo((): PivotedHistoryRow[] => {
+    if (!range?.[0] || !range[1] || series.length === 0) return [];
+    const rangeStart = startOfSelectedDayMs(range[0]);
+    const rangeEndDay = startOfSelectedDayMs(range[1]);
+    if (viewMode === 'hour') {
+      return pivotHourlyHistory(series, rangeStart, rangeEndDay + DAY_MS);
+    }
+    return pivotDailyHistoryFromHourly(series, rangeStart, rangeEndDay);
+  }, [series, range, viewMode]);
+
+  const rowsResetKey = useMemo(
+    () =>
+      `${viewMode}|${range?.[0]?.valueOf() ?? ''}|${range?.[1]?.valueOf() ?? ''}|${series
+        .map((s) => s.deviceId)
+        .join(',')}|${fetchedAt ?? ''}`,
+    [viewMode, range, series, fetchedAt],
+  );
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const [lastRowsResetKey, setLastRowsResetKey] = useState(rowsResetKey);
+  if (rowsResetKey !== lastRowsResetKey) {
+    setLastRowsResetKey(rowsResetKey);
+    setSelectedRowKeys([]);
+  }
+
+  const selectedRows = useMemo(() => {
+    if (selectedRowKeys.length === 0) return [];
+    const keySet = new Set(selectedRowKeys);
+    return rows.filter((r) => keySet.has(r.key));
+  }, [rows, selectedRowKeys]);
+
+  const stats = useMemo(
+    () => computeEnergyHistoryStats(selectedRows),
+    [selectedRows],
+  );
+  const deviceIdsInSeries = useMemo(() => series.map((s) => s.deviceId), [series]);
+
+  const onDevicesChange = (ids: string[]) => {
+    mutation.reset();
+    setDeviceIds(ids);
+  };
+
+  const onRangeChange = (value: [Dayjs, Dayjs] | null) => {
+    mutation.reset();
+    setRange(clampSelectedRange(value));
+  };
+
+  const onFetch = () => {
+    if (deviceIds.length === 0) {
+      message.warning('เลือกมิเตอร์อย่างน้อย 1 เครื่อง');
+      return;
+    }
+    if (!range?.[0] || !range[1]) {
+      message.warning('เลือกช่วงวันก่อน');
+      return;
+    }
+
+    const selected = deviceIds
+      .map((id) => meters.find((m) => m.id === id))
+      .filter((m): m is (typeof meters)[number] => Boolean(m));
+    const missingKey = selected.find((m) => !m.apikey);
+    if (missingKey) {
+      message.error(`ไม่พบ apikey ของ ${missingKey.name} — รีเฟรชรายการอุปกรณ์แล้วลองใหม่`);
+      return;
+    }
+    if (selected.length === 0) {
+      message.warning('เลือกมิเตอร์ก่อน');
+      return;
+    }
+
+    const rangeStart = startOfSelectedDayMs(range[0]);
+
+    mutation.mutate(
+      { meters: selected, rangeStartMs: rangeStart },
+      {
+        onSuccess: (data) => {
+          message.success(`ดึงข้อมูล ${data.series.length} มิเตอร์แล้ว`);
+        },
+        onError: (err) => {
+          message.error(err instanceof Error ? err.message : 'ดึงประวัติหน่วยไม่สำเร็จ');
+        },
+      },
+    );
+  };
+
+  const columns = useMemo((): ColumnsType<PivotedHistoryRow> => {
+    const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' };
+    const cols: ColumnsType<PivotedHistoryRow> = [
+      {
+        title: 'วันที่',
+        dataIndex: 'date',
+        width: 120,
+        fixed: 'left',
+        render: (v: string) => <Text style={mono}>{v}</Text>,
+      },
+    ];
+    if (viewMode === 'hour') {
+      cols.push({
+        title: 'ช่วงเวลา',
+        dataIndex: 'time',
+        width: 110,
+        render: (v: string | undefined) => <Text style={mono}>{v ?? '—'}</Text>,
+      });
+    }
+    for (const id of series.map((s) => s.deviceId)) {
+      cols.push({
+        title: meterNameById[id] ?? id,
+        key: id,
+        align: 'right',
+        width: 120,
+        render: (_: unknown, row) => (
+          <Text style={mono}>{formatKwh(row.byDevice[id] ?? 0)}</Text>
+        ),
+      });
+    }
+    if (series.length > 1) {
+      cols.push({
+        title: 'รวม',
+        dataIndex: 'total',
+        align: 'right',
+        width: 100,
+        render: (v: number) => <Text strong style={mono}>{formatKwh(v)}</Text>,
+      });
+    }
+    return cols;
+  }, [viewMode, series, meterNameById]);
+
+  return (
+    <Card
+      title="ประวัติหน่วย"
+      styles={{ body: { paddingTop: 12 } }}
+      style={{ borderColor: tokens.border }}
+    >
+      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Alert
+          type="info"
+          showIcon
+          message="ดูหน่วยรายวันหรือรายชั่วโมง — เลือกได้หลายมิเตอร์พร้อมกัน"
+          description="POWCT เก็บรายชั่วโมงย้อนหลังได้ประมาณ 31 วัน — โหมดรายวันรวมจากชั่วโมง"
+        />
+
+        {!authenticated ? (
+          <Alert type="warning" showIcon message="ล็อกอิน eWeLink จาก popup ก่อน" />
+        ) : null}
+
+        <Space wrap style={{ width: '100%' }} align="end">
+          <div>
+            <Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
+              มุมมอง
+            </Text>
+            <Segmented
+              value={viewMode}
+              disabled={mutation.isPending}
+              onChange={(v) => setViewMode(v as ViewMode)}
+              options={[
+                { label: 'รายวัน', value: 'day' },
+                { label: 'รายชั่วโมง', value: 'hour' },
+              ]}
+            />
+          </div>
+          <div>
+            <Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
+              มิเตอร์
+            </Text>
+            <Select
+              mode="multiple"
+              allowClear
+              style={{ minWidth: 280 }}
+              placeholder="เลือกมิเตอร์ (หลายเครื่องได้)"
+              value={deviceIds}
+              onChange={onDevicesChange}
+              maxTagCount="responsive"
+              options={meters.map((d) => ({
+                value: d.id,
+                label: `${d.name}${d.model ? ` · ${d.model}` : ''}`,
+              }))}
+              disabled={!authenticated || meters.length === 0 || mutation.isPending}
+            />
+          </div>
+          <div>
+            <Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
+              ช่วงวัน
+            </Text>
+            <RangePicker
+              locale={beDatePickerLocale}
+              value={range}
+              onChange={(v) => onRangeChange(v as [Dayjs, Dayjs] | null)}
+              allowClear={false}
+              disabled={mutation.isPending}
+              minDate={hoursKwhHistoryDayBounds().minDay}
+              maxDate={hoursKwhHistoryDayBounds().maxDay}
+              disabledDate={(current) => !current || !isHistoryDaySelectable(current)}
+              presets={[
+                { label: '7 วัน', value: lastNDaysRange(7) },
+                { label: '30 วัน', value: lastNDaysRange(30) },
+              ]}
+            />
+          </div>
+          <Button
+            type="primary"
+            icon={<ReloadOutlined />}
+            loading={mutation.isPending}
+            disabled={!authenticated || deviceIds.length === 0 || !range}
+            onClick={onFetch}
+          >
+            ดึงข้อมูล
+          </Button>
+        </Space>
+
+        {meters.length === 0 && authenticated ? (
+          <Text type="secondary">ไม่พบอุปกรณ์มิเตอร์ในบัญชี</Text>
+        ) : null}
+
+        {fetchedAt == null && authenticated && meters.length > 0 ? (
+          <Text type="secondary">เลือกมิเตอร์และช่วงวัน แล้วกดดึงข้อมูล</Text>
+        ) : null}
+
+        {rows.length > 0 && range ? (
+          <>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {series.map((s) => meterNameById[s.deviceId] ?? s.deviceId).join(' · ')}
+              {fetchedAt
+                ? ` · ดึงเมื่อ ${new Date(fetchedAt).toLocaleString('th-TH', {
+                    timeZone: 'Asia/Bangkok',
+                  })}`
+                : ''}
+              {' · '}
+              {rows.length} {viewMode === 'hour' ? 'ชั่วโมง' : 'วัน'}
+            </Text>
+
+            {stats ? (
+              <>
+                <Space size="small" wrap style={{ width: '100%' }} align="center">
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    สถิติจาก {stats.count} {viewMode === 'hour' ? 'ชั่วโมง' : 'วัน'} ที่เลือก
+                  </Text>
+                  {selectedRowKeys.length < rows.length ? (
+                    <Button
+                      size="small"
+                      type="link"
+                      style={{ paddingInline: 0, height: 'auto', fontSize: 12 }}
+                      onClick={() => setSelectedRowKeys(rows.map((r) => r.key))}
+                    >
+                      เลือกทั้งหมด
+                    </Button>
+                  ) : (
+                    <Button
+                      size="small"
+                      type="link"
+                      style={{ paddingInline: 0, height: 'auto', fontSize: 12 }}
+                      onClick={() => setSelectedRowKeys([])}
+                    >
+                      ยกเลิกทั้งหมด
+                    </Button>
+                  )}
+                </Space>
+                <EnergyHistoryStatStrip
+                  total={stats.total}
+                  avg={stats.avg}
+                  peak={stats.peak}
+                  peakLabel={stats.peakLabel}
+                  unitLabel={viewMode === 'hour' ? 'ชม.' : 'วัน'}
+                />
+              </>
+            ) : (
+              <Space size="small" wrap align="center">
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  ติ๊กแถวในตารางเพื่อดูสถิติ
+                </Text>
+                <Button
+                  size="small"
+                  type="link"
+                  style={{ paddingInline: 0, height: 'auto', fontSize: 12 }}
+                  onClick={() => setSelectedRowKeys(rows.map((r) => r.key))}
+                >
+                  เลือกทั้งหมด
+                </Button>
+              </Space>
+            )}
+
+            <Suspense
+              fallback={
+                <div style={{ textAlign: 'center', padding: 24 }}>
+                  <Spin tip="กำลังโหลดกราฟ…" />
+                </div>
+              }
+            >
+              <EnergyHistoryChart
+                rows={rows}
+                series={series}
+                rangeStartDayMs={startOfSelectedDayMs(range[0])}
+                rangeEndDayMs={startOfSelectedDayMs(range[1])}
+                deviceIds={deviceIdsInSeries}
+                deviceNameById={meterNameById}
+                viewMode={viewMode}
+                chartStyle={chartStyle}
+                onChartStyleChange={setChartStyle}
+              />
+            </Suspense>
+
+            <Text strong style={{ fontSize: 13, display: 'block' }}>
+              ตารางรายละเอียด
+            </Text>
+            <div
+              style={{
+                border: `1px solid ${tokens.border}`,
+                borderRadius: tokens.radius,
+                overflow: 'hidden',
+                background: tokens.surface,
+              }}
+            >
+              <Table<PivotedHistoryRow>
+                size="small"
+                pagination={{ pageSize: viewMode === 'hour' ? 24 : 31, showSizeChanger: false }}
+                scroll={{ x: 'max-content', y: 420 }}
+                rowKey="key"
+                dataSource={rows}
+                columns={columns}
+                rowSelection={{
+                  selectedRowKeys,
+                  onChange: setSelectedRowKeys,
+                  preserveSelectedRowKeys: true,
+                }}
+              />
+            </div>
+          </>
+        ) : fetchedAt != null ? (
+          <Text type="secondary">ไม่มีข้อมูลในช่วงที่เลือก</Text>
+        ) : null}
+      </Space>
+    </Card>
+  );
+}

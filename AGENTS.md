@@ -1,0 +1,61 @@
+# AGENTS.md — Vite React eWeLink Monitor
+
+Guidance for AI agents working in this repository.
+
+## Pre-dev gate: Ponytail
+
+**Every coding task** (feature, fix, refactor, UI) must pass the **ponytail gate** before edits:
+
+1. Load / follow the **ponytail** skill at intensity **full** (unless the user chose lite/ultra).
+2. Understand the problem and the code path end-to-end first.
+3. Climb the lazy ladder; stop at the first rung that works:
+   - YAGNI → reuse in repo → stdlib/native → existing deps → one line → minimum code
+4. State in one line what you will do and what you are skipping, then implement.
+
+Say `stop ponytail` or `normal mode` to disable for the session.
+
+## Post-task: validate ↔ review until done
+
+**When a coding task is finished**, loop until clean — do not stop after one pass:
+
+### 1. Validate (required)
+
+```bash
+npm run lint
+npm run build
+npm test
+```
+
+Fix failures and re-run until green. Also run `npm run typecheck` when types/logic changed.
+
+### 2. Review squad (required)
+
+Prefer subagents / skills:
+
+| Lens | Purpose |
+|------|---------|
+| `react-expert` | React 19 client, hooks, Query, types, a11y (Vite CRX — ignore Next/RSC) |
+| `vercel-react-best-practices` | Client bundle/rerender/fetch rules for the diff — not Next server/RSC waterfalls |
+| `code-review` | Standards + Spec vs the user request (separate axes) |
+| `react-specialist` | Fit with existing popup/options/billing patterns |
+
+- No open PR / no `.git` → review the local diff or touched files; do not invent a GitHub comment.
+- Surface Important/Critical only.
+
+### 3. Loop (required)
+
+After review, if you fixed anything or findings remain:
+
+1. Apply Important/Critical fixes (or ask before skipping).
+2. Re-run **lint** + **build** + **test** until green.
+3. Re-run the review squad on the new diff.
+4. Repeat until validate is green **and** review has no open Important/Critical issues.
+
+Also enforced via [`.cursor/rules/dev-workflow.mdc`](./.cursor/rules/dev-workflow.mdc) (`alwaysApply: true`).
+
+## Project notes
+
+- Chrome extension: Vite + React 19 + Ant Design + TanStack Query + Chart.js
+- Prefer Thai for user-facing UI copy
+- Keep diffs small; match existing theme tokens under `src/theme/`
+- Do not commit or push unless explicitly requested

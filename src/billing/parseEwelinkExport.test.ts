@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { bangkokMs } from './cycle';
+import { filterPointsFromAnchor, parseEwelinkExportRows } from './parseEwelinkExport';
+import { mergeHourlyAndImportKwh } from './mergeHourlyEnergy';
+
+describe('parseEwelinkExportRows', () => {
+  it('parses eWeLink-style hourly export rows', () => {
+    const rows = [
+      ['date', 'time', 'consumption(KWh)'],
+      ['2026/07/30', '10:00-11:00', '0.11'],
+      ['2026/07/30', '11:00-12:00', '0.10'],
+      ['2026/07/29', '23:00-00:00', '0.51'],
+    ];
+    const parsed = parseEwelinkExportRows(rows);
+    expect(parsed.points).toHaveLength(3);
+    expect(parsed.points[0]!.startMs).toBe(bangkokMs(2026, 7, 29, 23, 0));
+    expect(parsed.points[1]!.kwh).toBeCloseTo(0.11, 5);
+  });
+
+  it('skips subtotal rows', () => {
+    const rows = [
+      ['date', 'time', 'consumption'],
+      ['2026/07/30', '10:00-11:00', '1'],
+      ['Subtotal', '', '99'],
+    ];
+    expect(parseEwelinkExportRows(rows).points).toHaveLength(1);
+  });
+
+  it('accepts exports spanning more than 6 calendar months', () => {
+    const rows = [
+      ['date', 'time', 'consumption'],
+      ['2026/01/01', '10:00-11:00', '1'],
+      ['2026/08/01', '10:00-11:00', '2'],
+    ];
+    expect(parseEwelinkExportRows(rows).points).toHaveLength(2);
+  });
+});
+
+describe('filterPointsFromAnchor', () => {
+  it('keeps hours on/after anchor day', () => {
+    const anchor = bangkokMs(2026, 7, 30, 0, 0);
+    const points = [
+      { startMs: bangkokMs(2026, 7, 29, 23, 0), kwh: 1 },
+      { startMs: bangkokMs(2026, 7, 30, 0, 0), kwh: 2 },
+    ];
+    expect(filterPointsFromAnchor(points, anchor)).toHaveLength(1);
+  });
+});
+
+describe('mergeHourlyAndImportKwh', () => {
+  it('fills gap before API buffer with import data', () => {
+    const asOf = bangkokMs(2026, 7, 30, 12, 0);
+    const hourly = [0.5, 0.4];
+    const importPoints = [{ startMs: bangkokMs(2026, 7, 28, 10, 0), kwh: 2 }];
+    const startAt = bangkokMs(2026, 7, 28, 10, 0);
+    const endAt = bangkokMs(2026, 7, 30, 12, 0);
+    const merged = mergeHourlyAndImportKwh({
+      startAt,
+      endAt,
+      asOfMs: asOf,
+      hourlyKwh: hourly,
+      importPoints,
+      anchorDayMs: bangkokMs(2026, 7, 28, 0, 0),
+    });
+    expect(merged.kWh).toBeGreaterThan(2);
+    expect(merged.source).toBe('hours+import');
+  });
+});

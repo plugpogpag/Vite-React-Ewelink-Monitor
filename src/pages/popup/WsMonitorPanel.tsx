@@ -1,0 +1,139 @@
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Space, Typography } from 'antd';
+import dayjs from 'dayjs';
+import { useWsTrafficLog } from '@/hooks/useWsTrafficLog';
+import type { WsConnectionState } from '@/utils/ewelinkRealtime';
+import type { WsTrafficEntry } from '@/utils/ewelinkWsTraffic';
+
+const { Text } = Typography;
+
+const TERMINAL_BG = '#0f1419';
+const TERMINAL_FG = '#c8d0d8';
+const IN_COLOR = '#4fc3f7';
+const OUT_COLOR = '#6bcb77';
+
+function formatBody(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function statusLabel(state: WsConnectionState): string {
+  switch (state) {
+    case 'open':
+      return 'Connected';
+    case 'connecting':
+      return 'Connecting…';
+    case 'closed':
+      return 'Disconnected';
+    default:
+      return 'Idle';
+  }
+}
+
+function statusColor(state: WsConnectionState): string {
+  switch (state) {
+    case 'open':
+      return OUT_COLOR;
+    case 'connecting':
+      return '#ffc107';
+    case 'closed':
+      return '#e53935';
+    default:
+      return '#6a7a88';
+  }
+}
+
+const EntryView = memo(function EntryView({ entry }: { entry: WsTrafficEntry }) {
+  const dirColor = entry.direction === 'in' ? IN_COLOR : OUT_COLOR;
+  const dir = entry.direction === 'in' ? 'IN' : 'OUT';
+  const body = useMemo(() => formatBody(entry.raw), [entry.raw]);
+  return (
+    <div
+      style={{
+        borderBottom: '1px solid #243039',
+        padding: '6px 0',
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+      }}
+    >
+      <span style={{ color: dirColor, fontWeight: 600 }}>{dir}</span>{' '}
+      <span style={{ color: '#6a7a88' }}>{dayjs(entry.ts).format('HH:mm:ss')}</span>
+      {'\n'}
+      {body}
+    </div>
+  );
+});
+
+export default function WsMonitorPanel() {
+  const { entries, connectionState, clear } = useWsTrafficLog();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+  const [userPinned, setUserPinned] = useState(false);
+
+  const onScroll = () => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const atBottom = distance < 40;
+    stickToBottomRef.current = atBottom;
+    setUserPinned(!atBottom);
+  };
+
+  useEffect(() => {
+    if (!stickToBottomRef.current) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [entries]);
+
+  return (
+    <Space direction="vertical" size="small" style={{ width: '100%' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        <Text style={{ fontSize: 12 }}>
+          <span style={{ color: statusColor(connectionState) }}>●</span>{' '}
+          {statusLabel(connectionState)} · {entries.length} msgs
+          {userPinned ? ' · paused scroll' : ''}
+        </Text>
+        <Button size="small" onClick={clear}>
+          ล้าง
+        </Button>
+      </div>
+
+      <div
+        ref={scrollerRef}
+        onScroll={onScroll}
+        style={{
+          background: TERMINAL_BG,
+          color: TERMINAL_FG,
+          fontFamily:
+            'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+          fontSize: 11,
+          lineHeight: 1.4,
+          borderRadius: 8,
+          padding: 10,
+          maxHeight: 420,
+          overflow: 'auto',
+          minHeight: 200,
+        }}
+      >
+        {entries.length === 0 ? (
+          <Text style={{ color: '#6a7a88', fontSize: 12 }}>
+            ยังไม่มี message — เปิดแท็บอุปกรณ์หรือรอการเชื่อมต่อ
+          </Text>
+        ) : (
+          entries.map((e) => <EntryView key={e.id} entry={e} />)
+        )}
+      </div>
+    </Space>
+  );
+}

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="eWeLink Monitor">
+  <!--
+    eWeLink Monitor mark — Flat / Arcade-ops (ui-ux-pro-max)
+    Tokens: #1A3E8C #2E5CB8 #4FC3F7 #FFC107 #0D9F6E
+    Helm-as-monitor + live energy pulse — optimized for 16–128px
+  -->
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2E5CB8"/>
+      <stop offset="1" stop-color="#1A3E8C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed — no white margin -->
+  <rect width="128" height="128" fill="#1A3E8C"/>
+  <rect width="128" height="128" rx="26" fill="url(#plate)"/>
+
+  <!-- Crest / chin armor blocks -->
+  <path fill="#123066" d="M20 20h88v16H76l-6-8H58l-6 8H20z"/>
+  <path fill="#123066" d="M20 98h28l6 8h20l6-8h28v10H20z"/>
+
+  <!-- Side vents -->
+  <rect x="8" y="42" width="16" height="40" rx="5" fill="#4FC3F7"/>
+  <rect x="12" y="50" width="8" height="7" rx="1.5" fill="#1A3E8C" opacity=".5"/>
+  <rect x="12" y="63" width="8" height="7" rx="1.5" fill="#1A3E8C" opacity=".5"/>
+  <rect x="104" y="42" width="16" height="40" rx="5" fill="#4FC3F7"/>
+  <rect x="108" y="50" width="8" height="7" rx="1.5" fill="#1A3E8C" opacity=".5"/>
+  <rect x="108" y="63" width="8" height="7" rx="1.5" fill="#1A3E8C" opacity=".5"/>
+
+  <!-- Power gem -->
+  <circle cx="64" cy="28" r="11" fill="#FFC107"/>
+  <circle cx="60" cy="24.5" r="3.5" fill="#FFF8E1"/>
+
+  <!-- Visor bezel + screen -->
+  <rect x="26" y="40" width="76" height="54" rx="14" fill="#0F2A5C"/>
+  <rect x="31" y="45" width="66" height="44" rx="10" fill="#E8F7FE"/>
+
+  <!-- Energy pulse (chunky for favicon) -->
+  <path
+    fill="none"
+    stroke="#1A3E8C"
+    stroke-width="7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    d="M40 72 L48 72 L56 52 L64 80 L72 56 L80 72 L88 72"
+  />
+  <circle cx="88" cy="72" r="6" fill="#0D9F6E"/>
+  <circle cx="88" cy="72" r="2.5" fill="#E8F7FE"/>
+</svg>

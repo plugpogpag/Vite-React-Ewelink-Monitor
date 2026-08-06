@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "eWeLink Monitor",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu7C1gtqBdNoXiBOy0DMBP4Mhjy2ouYNtSLWoV3Tshs16TZ2pJfvB7LvssTTgNFOHqRSMpK4245nBBk7AJ1usR75ySScGYuXsIJNAY+obPuT3Bpvc6RNlplJT2aT5ySegyEqdU/f9UWLq8RhZKlGnb4v5XoH6yrG4qZFiscwbnNq9teV4vkYWEnV4rTMJwddABUmg8KBka1MECnXbpTaZzVcZ/aVH2briBAsorOOiAvOwek/lVhk+Zz9n3JCI0W+nQyKKJXLU1dbbEPE9z3IpY0pBs0fwJMCfh8Rq62rfnE86R1FA+r87LjfMhYkFWtzxyu/FDLvrM7V9J2o3GYh+PwIDAQAB",
+  "icons": {
+    "16": "favicon-16.png",
+    "32": "favicon-32.png",
+    "48": "favicon-48.png",
+    "128": "favicon-128.png"
+  },
+  "description": "ดูสถานะอุปกรณ์ eWeLink แบบเรียลไทม์ — Chrome extension",
+  "options_ui": {
+    "page": "src/pages/options/index.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_popup": "src/pages/popup/index.html",
+    "default_icon": {
+      "32": "favicon-32.png"
+    },
+    "default_title": "eWeLink Monitor"
+  },
+  "permissions": [
+    "storage",
+    "identity",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://as-apia.coolkit.cc/*",
+    "https://cn-apia.coolkit.cc/*",
+    "https://us-apia.coolkit.cc/*",
+    "https://eu-apia.coolkit.cc/*",
+    "https://c2ccdn.coolkit.cc/*",
+    "https://c2ccdn.coolkit.cn/*",
+    "https://as-dispa.coolkit.cc/*",
+    "https://cn-dispa.coolkit.cn/*",
+    "https://us-dispa.coolkit.cc/*",
+    "https://eu-dispa.coolkit.cc/*",
+    "https://*.coolkit.cc/*",
+    "https://*.coolkit.cn/*",
+    "wss://*.coolkit.cc/*",
+    "wss://*.coolkit.cn/*",
+    "https://www.mea.or.th/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "contentStyle.css",
+        "favicon-32.png",
+        "favicon-128.png"
+      ],
+      "matches": []
+    }
+  ]
+}
