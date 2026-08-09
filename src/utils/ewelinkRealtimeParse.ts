@@ -1,9 +1,22 @@
-/** Parse eWeLink cloud WebSocket push into a device status patch. */
-export function parseDevicePushMessage(msg: Record<string, unknown>): {
+export type DeviceStatusPush = {
   deviceId: string;
   params?: Record<string, unknown>;
   online?: boolean;
-} | null {
+  /** Top-level WS `d_seq` — device report sequence for deduping measurement pushes. */
+  dSeq?: number | string;
+};
+
+function readDeviceSeq(msg: Record<string, unknown>): number | string | undefined {
+  const raw = msg.d_seq;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim() !== '') return raw;
+  return undefined;
+}
+
+/** Parse eWeLink cloud WebSocket push into a device status patch. */
+export function parseDevicePushMessage(
+  msg: Record<string, unknown>,
+): DeviceStatusPush | null {
   const deviceId =
     typeof msg.deviceid === 'string'
       ? msg.deviceid
@@ -14,6 +27,7 @@ export function parseDevicePushMessage(msg: Record<string, unknown>): {
 
   const action = typeof msg.action === 'string' ? msg.action : undefined;
   const online = typeof msg.online === 'boolean' ? msg.online : undefined;
+  const dSeq = readDeviceSeq(msg);
 
   let params: Record<string, unknown> | undefined;
   if (msg.params && typeof msg.params === 'object') {
@@ -28,7 +42,12 @@ export function parseDevicePushMessage(msg: Record<string, unknown>): {
   }
 
   if (action === 'update' || action === 'sysmsg' || params || online !== undefined) {
-    return { deviceId, params, online };
+    return {
+      deviceId,
+      params,
+      online,
+      ...(dSeq !== undefined ? { dSeq } : {}),
+    };
   }
 
   return null;

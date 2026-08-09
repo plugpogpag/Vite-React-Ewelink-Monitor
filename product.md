@@ -37,8 +37,8 @@
 4. เมื่อถึงเวลาสิ้นรอบ (หรือเปิดเครื่องทีหลัง) ระบบดึงหน่วย → รวม → คำนวณ → บันทึกผล
 5. เปิดดูรอบก่อนหลัง และ Export PDF จากรอบนั้นได้ (พิมพ์/บันทึกเป็น PDF ผ่านเบราว์เซอร์)
 6. ดูสถานะอุปกรณ์แบบมอนิเตอร์ใน popup (**อุปกรณ์ | บิล | Monitor**) และเห็น **สรุปรอบบิลปัจจุบัน** + ทางลัดไปประวัติ/PDF; ตั้งค่าบิลเต็มอยู่ใน Options
-7. ควบคุมสวิตช์ (รวมหลายช่อง) และดูค่ามิเตอร์สดจากแดชบอร์ด
-8. เปิดแท็บ **Monitor** ใน popup เพื่อดูทราฟฟิก WebSocket ดิบ (เข้า/ออก) สำหรับดีบัก
+7. ควบคุมสวิตช์ (รวมหลายช่อง) และดูค่ามิเตอร์สดจากแดชบอร์ด — การอัปเดตวัดค่าจาก WS ใช้ `d_seq` กันซ้ำ: **ค่าเดิมไม่รีเฟรชการ์ด**
+8. เปิดแท็บ **Monitor** ใน popup เพื่อดูทราฟฟิก WebSocket ดิบ (เข้า/ออก) สำหรับดีบัก — **โชว์ทุกเฟรม**; ไฮไลต์แถวที่ `d_seq` ซ้ำ
 9. ใน Options แท็บพลังงาน: ดึงประวัติหน่วยรายชั่วโมง/รายวัน → ตาราง สถิติ กราฟ (เส้น/แท่ง/พาย) และแผนที่ความร้อน; นำเข้าไฟล์ export จาก eWeLink ได้
 10. ดูสรุปสิ่งที่มีในรุ่นปัจจุบันที่แท็บ **เกี่ยวกับ**
 
@@ -54,7 +54,8 @@
 | Runtime ระยะแรก | Chrome extension — ถ้าเครื่องปิด/เน็ตหลุด จะ **ทำต่อเมื่อพร้อม** |
 | Runtime ระยะถัดไป | เผื่อต่อเป็นบริการค้างเครื่องได้ โดยไม่เปลี่ยนกติคาบิล |
 | TOU / On–Off Peak | **นอกขอบเขต** |
-| WS Monitor | แสดงเฟรมบน shared realtime socket ใน popup; **ไม่** persist หลังปิด popup; **ไม่** จับ one-shot WS ของ billing ใน v1.0.0 |
+| WS Monitor | แสดงเฟรมบน shared realtime socket ใน popup; **ไม่** persist หลังปิด popup; **ไม่** จับ one-shot WS ของ billing ใน v1.0.0; **ไม่** กรองเฟรมออก — ไฮไลต์ inbound ที่ `d_seq` ซ้ำกับครั้งก่อนของ device |
+| `d_seq` (สถานะอุปกรณ์) | บนแท็บ **อุปกรณ์**: ถ้า top-level `d_seq` เท่ากับครั้งก่อนของ device → **ไม่อัปเดต** cache/การ์ด; เฟรมไม่มี `d_seq` ยังอัปเดตได้ตามปกติ |
 
 ## 5. รอบบิลทำงานอย่างไร
 
@@ -174,7 +175,7 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 6. ระบบทำต่อได้หลังเครื่องปิดหรือเน็ตหลุด
 7. ดูรอบย้อนหลังและออก PDF จากรอบนั้นได้
 8. ดูประวัติพลังงานและแท็บเกี่ยวกับรุ่นปัจจุบันได้
-9. เปิดแท็บ Monitor แล้วเห็นเฟรม WebSocket ของ session ปัจจุบัน
+9. เปิดแท็บ Monitor แล้วเห็นเฟรม WebSocket ของ session ปัจจุบัน (รวมแถวที่ไฮไลต์เมื่อ `d_seq` ซ้ำ)
 
 ## 12. อ้างอิง
 
@@ -192,8 +193,9 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | ส่วน | เนื้อหา | สถานะ |
 |------|---------|--------|
 | Billing Phase 1–6 | รอบบิล, calculator non-TOU, Ft, catch-up, ประวัติ, PDF | ✅ ใน 1.0.0 |
-| Popup dashboard | อุปกรณ์เรียลไทม์, สวิตช์/มิเตอร์, สรุปบิล | ✅ |
-| WS Monitor | แท็บ Monitor ใน popup | ✅ |
+| Popup dashboard | อุปกรณ์เรียลไทม์, สวิตช์/มิเตอร์, สรุปบิล; ข้ามอัปเดตการ์ดเมื่อ `d_seq` ซ้ำ | ✅ |
+| WS Monitor | แท็บ Monitor ใน popup; ไฮไลต์ inbound `d_seq` ซ้ำ (ไม่กรองทิ้ง) | ✅ |
+| Chrome Web Store | Publish แล้ว — ID `djagojeiaclpncaokbconnjadlgcjmhm` (คนละค่ากับทีม zip) | ✅ |
 | พลังงาน | `getHoursKwh` + กราฟ/heatmap + import | ✅ |
 | เกี่ยวกับ | Highlights รุ่น 1.0.0 ใน Options | ✅ |
 
@@ -222,7 +224,8 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | `src/billing/catchup.ts`, `runBilling.ts` | ปิดรอบอัตโนมัติ + retry |
 | `src/billing/store.ts` | profile / cycles / reports ใน storage |
 | `src/pages/billing/*` | UI ตั้งค่า, ประวัติพลังงาน, ประวัติรอบ, popup สรุป, หน้าพิมพ์ PDF |
-| `src/utils/ewelinkRealtime.ts`, `ewelinkWsTraffic.ts` | WS เรียลไทม์ร่วม + ring buffer สำหรับ Monitor |
+| `src/utils/ewelinkRealtime.ts`, `ewelinkWsTraffic.ts` | WS เรียลไทม์ร่วม + ring buffer / `findDuplicateDSeqEntryIds` สำหรับ Monitor |
+| `src/utils/deviceStatusCache.ts`, `ewelinkRealtimeParse.ts` | Seed/patch สถานะ; อ่าน `d_seq` และข้ามอัปเดตซ้ำบนแท็บอุปกรณ์ |
 | `src/pages/options/releaseNotes.ts`, `AboutPanel.tsx` | สรุปรุ่นในแท็บเกี่ยวกับ |
 
 **ทดสอบ:** Vitest สำหรับ domain และ component tests บางส่วน (`npm test`)  
@@ -232,6 +235,6 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 
 1. **Manual QA** — ทดสอบกับบัญชี eWeLink + POWCT / สวิตช์จริง
 2. **เทียบยอด** — ตรวจค่าประมาณการกับหน้าคำนวณ กฟน. สำหรับประเภทที่ใช้บ่อย
-3. **Chrome Web Store** — คำอธิบาย/สิทธิ์ และ privacy practices
+3. **Chrome Web Store** — ตาม listing ที่ publish แล้ว; ดูแล Redirect URI (Store vs ทีม zip — ดู `README.md`)
 4. **Polish** — ข้อความ error, loading, รอบ `failed` / อุปกรณ์ไม่รองรับมิเตอร์
-5. **ระยะถัดไป (นอก v1.0.0):** always-on server, TOU, ส่วนลดนโยบายรัฐ, Monitor เก็บ/กรอง/export — ตาม §9
+5. **ระยะถัดไป (นอก v1.0.0):** always-on server, TOU, ส่วนลดนโยบายรัฐ, Monitor เก็บ/export — ตาม §9 (ไฮไลต์ `d_seq` ซ้ำทำแล้วใน Monitor)

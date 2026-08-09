@@ -59,6 +59,22 @@ describe('parseDevicePushMessage', () => {
     });
     expect(push?.params).toEqual({ switch: 'off' });
   });
+
+  it('reads top-level d_seq for measurement dedupe', () => {
+    const push = parseDevicePushMessage({
+      action: 'update',
+      deviceid: 'pow1',
+      userAgent: 'device',
+      d_seq: 1574303644676,
+      params: { power: 3516, voltage: 22000 },
+    });
+    expect(push).toEqual({
+      deviceId: 'pow1',
+      params: { power: 3516, voltage: 22000 },
+      online: undefined,
+      dSeq: 1574303644676,
+    });
+  });
 });
 
 describe('isAuthHandshakeReply', () => {

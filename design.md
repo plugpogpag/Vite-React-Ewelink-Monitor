@@ -24,7 +24,7 @@ Index สั้นสำหรับ agent: [`design-system/ewelink-monitor/MAST
 | Deep Blue | `#1A3E8C` | `primary` | Header, nav, primary buttons, section titles |
 | Mid Blue | `#2E5CB8` | `primaryMid` | Gradient mid-tone, hover on primary |
 | Cyan Highlight | `#4FC3F7` | `highlight` | Links, focus ring, glow, brand label |
-| Gold Accent | `#FFC107` | `accent` | Header underline, badges, small accents |
+| Gold Accent | `#FFC107` | `accent` | Header underline, badges, Monitor `d_seq` ซ้ำ highlight |
 | Red Gem | `#E53935` | `emphasis` | Destructive / logout / critical alerts (ใช้น้อย) |
 | Success Green | `#0D9F6E` | `success` | Online status, live indicator |
 

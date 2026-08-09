@@ -17,6 +17,7 @@ const HIDDEN_PARAM_KEYS = new Set([
   'hundredDaysKwhData',
   'oneKwhData',
   'getHoursKwhData',
+  'd_seq',
 ]);
 
 export const METER_DISPLAY_ORDER = [

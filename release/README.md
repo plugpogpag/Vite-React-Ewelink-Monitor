@@ -10,7 +10,13 @@ Rebuild:
 npm run pack:team
 ```
 
-Stable extension ID: `kpenolfmimlingpcjpeiilpmjbkpjpic`  
-eWeLink OAuth redirect: `https://kpenolfmimlingpcjpeiilpmjbkpjpic.chromiumapp.org`
+## IDs
+
+| Channel | Extension ID | eWeLink Redirect URI |
+|---------|--------------|----------------------|
+| Chrome Web Store | `djagojeiaclpncaokbconnjadlgcjmhm` | `https://djagojeiaclpncaokbconnjadlgcjmhm.chromiumapp.org` |
+| Team zip (`manifest.key`) | `kpenolfmimlingpcjpeiilpmjbkpjpic` | `https://kpenolfmimlingpcjpeiilpmjbkpjpic.chromiumapp.org` |
+
+eWeLink Free tier normally allows **one** redirect URI. Prefer the **Store** URI for production Login; swap temporarily only when debugging OAuth on Load unpacked. See root [`README.md`](../README.md).
 
 Share only the `.zip` — never commit or send `extension.pem`.
