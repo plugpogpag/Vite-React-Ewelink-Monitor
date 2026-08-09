@@ -94,12 +94,13 @@ Connection state updates at start of `openSharedSession` (`connecting`), auth su
 
 Terminal layout (approved option A):
 
-- Header row: connection status (dot + label) · message count · **ล้าง** button.
+- Header row: connection status (dot + label) · message count · optional `N d_seq ซ้ำ` · **ล้าง** button.
 - Scrollable panel: dark background (`#0f1419` or theme token if available), monospace, ~11–12px.
 - Each entry: `IN` (cyan) / `OUT` (green) · `HH:mm:ss` · body.
 - Body: if `raw` parses as JSON, `JSON.stringify(parsed, null, 2)`; else show raw (`ping` / `pong`).
 - Newest at bottom; auto-scroll to bottom when a new entry arrives **unless** the user has scrolled up (sticky-bottom heuristic).
 - Empty state: short Thai copy e.g. “ยังไม่มี message — เปิดแท็บอุปกรณ์หรือรอการเชื่อมต่อ”.
+- **`d_seq` duplicate highlight (post-ship):** still show **all** frames. For inbound JSON with top-level `d_seq` equal to the previous inbound `d_seq` for the same `deviceid`, highlight the whole row (gold tint / left border) and label `d_seq ซ้ำ`. Helper: `findDuplicateDSeqEntryIds` in `ewelinkWsTraffic.ts`. Do **not** filter/hide. Outbound and frames without `d_seq` are not marked.
 
 ### DashboardView changes
 
@@ -157,3 +158,9 @@ Terminal layout (approved option A):
 3. Ping/pong and handshake included.
 4. ล้าง clears the list.
 5. No second WebSocket to eWeLink for this feature.
+6. Duplicate inbound `d_seq` (same device as previous) remains visible and is highlighted; non-duplicates are not highlighted.
+
+## Follow-up (shipped)
+
+- Highlight duplicate `d_seq` rows in Monitor without filtering — see UI section above and `product.md` / root `README.md`.
+- Device-card status path separately **skips applying** duplicate `d_seq` to the UI cache (`applyDeviceStatusPush`) so meters do not flicker; Monitor stays the place to observe raw duplicates.

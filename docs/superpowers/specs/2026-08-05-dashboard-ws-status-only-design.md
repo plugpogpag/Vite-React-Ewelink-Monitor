@@ -87,3 +87,16 @@ Replace dashboard use of `useDeviceStatusesQuery` with a new hook, e.g. `useDevi
 - After devices load, cards show online/params from `itemData` immediately.
 - WebSocket updates still change UI without refresh.
 - Refresh reloads devices and resets status cache from new list payload.
+
+## Follow-up (shipped): `d_seq` dedupe on status cards
+
+Measurement pushes often include top-level WebSocket `d_seq` (alongside `action` / `deviceid` / `params`).
+
+- `parseDevicePushMessage` reads `d_seq` → `applyDeviceStatusPush`.
+- If `d_seq` equals the last applied value for that device → **do not** update the `deviceStatuses` cache / meter cards (and do not bump `dataUpdatedAt`).
+- New `d_seq` → merge params and show.
+- Messages without `d_seq` still apply (switches, online, etc.).
+- Last seq is remembered per device (module map) so dedupe survives React Query key remounts.
+- **Monitor tab does not filter** these frames; it highlights duplicates for debugging instead.
+
+See `product.md`, root `README.md`, and `docs/superpowers/specs/2026-08-06-ws-traffic-monitor-design.md`.

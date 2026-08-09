@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   appendWsTraffic,
   clearWsTraffic,
+  findDuplicateDSeqEntryIds,
   getWsTrafficSnapshot,
   resetWsTrafficForTests,
   subscribeWsTraffic,
   WS_TRAFFIC_MAX,
+  type WsTrafficEntry,
 } from '@/utils/ewelinkWsTraffic';
 
 afterEach(() => {
@@ -48,5 +50,34 @@ describe('ewelinkWsTraffic', () => {
     unsub();
     appendWsTraffic('out', 'ping');
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('findDuplicateDSeqEntryIds', () => {
+  function entry(
+    id: string,
+    direction: WsTrafficEntry['direction'],
+    raw: string,
+  ): WsTrafficEntry {
+    return { id, ts: 1, direction, raw };
+  }
+
+  it('marks later inbound frames with the same device d_seq', () => {
+    const entries = [
+      entry('1', 'in', JSON.stringify({ deviceid: 'pow', d_seq: 10, params: { power: 1 } })),
+      entry('2', 'in', JSON.stringify({ deviceid: 'pow', d_seq: 10, params: { power: 2 } })),
+      entry('3', 'in', JSON.stringify({ deviceid: 'pow', d_seq: 11, params: { power: 3 } })),
+      entry('4', 'out', JSON.stringify({ deviceid: 'pow', d_seq: 10 })),
+    ];
+    expect([...findDuplicateDSeqEntryIds(entries)]).toEqual(['2']);
+  });
+
+  it('tracks d_seq per device independently', () => {
+    const entries = [
+      entry('a', 'in', JSON.stringify({ deviceid: 'a', d_seq: 1 })),
+      entry('b', 'in', JSON.stringify({ deviceid: 'b', d_seq: 1 })),
+      entry('a2', 'in', JSON.stringify({ deviceid: 'a', d_seq: 1 })),
+    ];
+    expect([...findDuplicateDSeqEntryIds(entries)]).toEqual(['a2']);
   });
 });

@@ -10,6 +10,8 @@ import { queryKeys } from '@/hooks/queryKeys';
 
 const TOGGLE_GUARD_MS = 8_000;
 const recentSwitchToggles = new Map<string, { on: boolean; until: number }>();
+/** Last applied WS `d_seq` per device — survives deviceStatuses query-key remounts. */
+const lastAppliedDeviceSeq = new Map<string, string>();
 
 export function markRecentSwitchToggle(deviceId: string, on: boolean) {
   recentSwitchToggles.set(deviceId, { on, until: Date.now() + TOGGLE_GUARD_MS });
@@ -19,41 +21,112 @@ export function clearRecentSwitchToggle(deviceId: string) {
   recentSwitchToggles.delete(deviceId);
 }
 
+/** Test helper — wipe device-scoped d_seq memory. */
+export function clearLastAppliedDeviceSeq() {
+  lastAppliedDeviceSeq.clear();
+}
+
+export function isSameDeviceSeq(
+  previous: number | string | undefined,
+  incoming: number | string | undefined,
+): boolean {
+  if (previous === undefined || incoming === undefined) return false;
+  return String(previous) === String(incoming);
+}
+
 export function mergeServerDeviceStatus(
   deviceId: string,
   cached: EwelinkDeviceStatus,
   server: EwelinkDeviceStatus,
 ): EwelinkDeviceStatus {
+  const withDSeq = (row: EwelinkDeviceStatus): EwelinkDeviceStatus =>
+    cached.dSeq !== undefined ? { ...row, dSeq: cached.dSeq } : row;
+
   const guard = recentSwitchToggles.get(deviceId);
   if (guard && Date.now() < guard.until) {
     const serverOn = readSwitchOn(server.params ?? {});
     if (serverOn !== null && serverOn !== guard.on) {
-      return {
+      return withDSeq({
         ...server,
         params: mergeSwitchParams(server.params ?? cached.params ?? {}, guard.on),
-      };
+      });
     }
     recentSwitchToggles.delete(deviceId);
   } else if (guard) {
     recentSwitchToggles.delete(deviceId);
   }
-  return server;
+  return withDSeq(server);
 }
 
 export function patchDeviceInStatusCaches(
   queryClient: QueryClient,
   deviceId: string,
   updater: (current: EwelinkDeviceStatus) => EwelinkDeviceStatus,
+): boolean {
+  const entries = queryClient.getQueriesData<Record<string, EwelinkDeviceStatus>>({
+    queryKey: [...queryKeys.all, 'deviceStatuses'],
+  });
+  let wrote = false;
+  for (const [key, old] of entries) {
+    const base = old ?? {};
+    const current = base[deviceId] ?? { params: {} };
+    const next = updater(current);
+    if (next === current) continue;
+    queryClient.setQueryData(key, { ...base, [deviceId]: next }, { updatedAt: Date.now() });
+    wrote = true;
+  }
+  return wrote;
+}
+
+export function applyDeviceStatusPush(
+  queryClient: QueryClient,
+  deviceId: string,
+  patch: {
+    params?: Record<string, unknown>;
+    online?: boolean;
+    dSeq?: number | string;
+  },
 ) {
-  queryClient.setQueriesData<Record<string, EwelinkDeviceStatus>>(
-    { queryKey: [...queryKeys.all, 'deviceStatuses'] },
-    (old) => {
-      const base = old ?? {};
-      const current = base[deviceId] ?? { params: {} };
-      return { ...base, [deviceId]: updater(current) };
-    },
-    { updatedAt: Date.now() },
-  );
+  if (
+    patch.dSeq !== undefined &&
+    isSameDeviceSeq(lastAppliedDeviceSeq.get(deviceId), patch.dSeq)
+  ) {
+    return;
+  }
+
+  const statusCaches = queryClient.getQueriesData<Record<string, EwelinkDeviceStatus>>({
+    queryKey: [...queryKeys.all, 'deviceStatuses'],
+  });
+  const hadDeviceRow = statusCaches.some(([, map]) => map?.[deviceId] != null);
+
+  const wrote = patchDeviceInStatusCaches(queryClient, deviceId, (row) => {
+    if (isSameDeviceSeq(row.dSeq, patch.dSeq)) {
+      return row;
+    }
+
+    let params = row.params;
+    if (patch.params) {
+      params = mergeParamsFromPush(row.params ?? {}, patch.params);
+      const guard = recentSwitchToggles.get(deviceId);
+      if (guard && Date.now() < guard.until) {
+        const pushOn = readSwitchOn(patch.params);
+        if (pushOn !== null && pushOn !== guard.on) {
+          params = mergeSwitchParams(params, guard.on);
+        }
+      }
+    }
+    return {
+      ...row,
+      online: patch.online ?? row.online,
+      params,
+      ...(patch.dSeq !== undefined ? { dSeq: patch.dSeq } : {}),
+    };
+  });
+
+  // Remember seq only after a real status cache saw this device (avoid blocking later UI).
+  if (patch.dSeq !== undefined && (wrote || hadDeviceRow)) {
+    lastAppliedDeviceSeq.set(deviceId, String(patch.dSeq));
+  }
 }
 
 export function patchSwitchInStatusCaches(
@@ -70,31 +143,6 @@ export function patchSwitchInStatusCaches(
       nextOn,
     ),
   }));
-}
-
-export function applyDeviceStatusPush(
-  queryClient: QueryClient,
-  deviceId: string,
-  patch: { params?: Record<string, unknown>; online?: boolean },
-) {
-  patchDeviceInStatusCaches(queryClient, deviceId, (row) => {
-    let params = row.params;
-    if (patch.params) {
-      params = mergeParamsFromPush(row.params ?? {}, patch.params);
-      const guard = recentSwitchToggles.get(deviceId);
-      if (guard && Date.now() < guard.until) {
-        const pushOn = readSwitchOn(patch.params);
-        if (pushOn !== null && pushOn !== guard.on) {
-          params = mergeSwitchParams(params, guard.on);
-        }
-      }
-    }
-    return {
-      ...row,
-      online: patch.online ?? row.online,
-      params,
-    };
-  });
 }
 
 /** Fetch one device and merge into existing deviceStatuses cache entries. */
@@ -144,6 +192,7 @@ export function seedStatusesFromDevices(
     merged[id] = {
       online: listRow.online,
       params: resolveSwitchControlParams(live.params, listRow.params),
+      ...(live.dSeq !== undefined ? { dSeq: live.dSeq } : {}),
     };
   }
 

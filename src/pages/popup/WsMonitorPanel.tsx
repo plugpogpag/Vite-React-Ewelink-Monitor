@@ -3,7 +3,11 @@ import { Button, Space, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useWsTrafficLog } from '@/hooks/useWsTrafficLog';
 import type { WsConnectionState } from '@/utils/ewelinkRealtime';
-import type { WsTrafficEntry } from '@/utils/ewelinkWsTraffic';
+import {
+  findDuplicateDSeqEntryIds,
+  type WsTrafficEntry,
+} from '@/utils/ewelinkWsTraffic';
+import { tokens } from '@/theme/theme';
 
 const { Text } = Typography;
 
@@ -11,6 +15,8 @@ const TERMINAL_BG = '#0f1419';
 const TERMINAL_FG = '#c8d0d8';
 const IN_COLOR = '#4fc3f7';
 const OUT_COLOR = '#6bcb77';
+const DUP_BG = 'rgba(255, 193, 7, 0.14)';
+const DUP_BORDER = tokens.brand.accent;
 
 function formatBody(raw: string): string {
   try {
@@ -46,7 +52,13 @@ function statusColor(state: WsConnectionState): string {
   }
 }
 
-const EntryView = memo(function EntryView({ entry }: { entry: WsTrafficEntry }) {
+const EntryView = memo(function EntryView({
+  entry,
+  duplicateDSeq,
+}: {
+  entry: WsTrafficEntry;
+  duplicateDSeq: boolean;
+}) {
   const dirColor = entry.direction === 'in' ? IN_COLOR : OUT_COLOR;
   const dir = entry.direction === 'in' ? 'IN' : 'OUT';
   const body = useMemo(() => formatBody(entry.raw), [entry.raw]);
@@ -54,13 +66,22 @@ const EntryView = memo(function EntryView({ entry }: { entry: WsTrafficEntry }) 
     <div
       style={{
         borderBottom: '1px solid #243039',
-        padding: '6px 0',
+        borderLeft: duplicateDSeq ? `3px solid ${DUP_BORDER}` : '3px solid transparent',
+        background: duplicateDSeq ? DUP_BG : undefined,
+        marginLeft: -4,
+        padding: '6px 0 6px 6px',
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
       }}
     >
       <span style={{ color: dirColor, fontWeight: 600 }}>{dir}</span>{' '}
       <span style={{ color: '#6a7a88' }}>{dayjs(entry.ts).format('HH:mm:ss')}</span>
+      {duplicateDSeq ? (
+        <>
+          {' '}
+          <span style={{ color: DUP_BORDER, fontWeight: 700 }}>d_seq ซ้ำ</span>
+        </>
+      ) : null}
       {'\n'}
       {body}
     </div>
@@ -72,6 +93,7 @@ export default function WsMonitorPanel() {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
   const [userPinned, setUserPinned] = useState(false);
+  const duplicateIds = useMemo(() => findDuplicateDSeqEntryIds(entries), [entries]);
 
   const onScroll = () => {
     const el = scrollerRef.current;
@@ -102,6 +124,7 @@ export default function WsMonitorPanel() {
         <Text style={{ fontSize: 12 }}>
           <span style={{ color: statusColor(connectionState) }}>●</span>{' '}
           {statusLabel(connectionState)} · {entries.length} msgs
+          {duplicateIds.size > 0 ? ` · ${duplicateIds.size} d_seq ซ้ำ` : ''}
           {userPinned ? ' · paused scroll' : ''}
         </Text>
         <Button size="small" onClick={clear}>
@@ -131,7 +154,13 @@ export default function WsMonitorPanel() {
             ยังไม่มี message — เปิดแท็บอุปกรณ์หรือรอการเชื่อมต่อ
           </Text>
         ) : (
-          entries.map((e) => <EntryView key={e.id} entry={e} />)
+          entries.map((e) => (
+            <EntryView
+              key={e.id}
+              entry={e}
+              duplicateDSeq={duplicateIds.has(e.id)}
+            />
+          ))
         )}
       </div>
     </Space>

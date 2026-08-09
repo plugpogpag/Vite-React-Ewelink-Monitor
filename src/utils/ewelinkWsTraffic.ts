@@ -60,3 +60,50 @@ export function resetWsTrafficForTests(): void {
   listeners.clear();
   seq = 0;
 }
+
+function readInboundDeviceSeq(raw: string): {
+  deviceId: string;
+  dSeq: string;
+} | null {
+  try {
+    const msg = JSON.parse(raw) as Record<string, unknown>;
+    if (!msg || typeof msg !== 'object') return null;
+    const deviceId =
+      typeof msg.deviceid === 'string'
+        ? msg.deviceid
+        : typeof msg.deviceId === 'string'
+          ? msg.deviceId
+          : null;
+    const dSeq = msg.d_seq;
+    if (!deviceId) return null;
+    if (typeof dSeq === 'number' && Number.isFinite(dSeq)) {
+      return { deviceId, dSeq: String(dSeq) };
+    }
+    if (typeof dSeq === 'string' && dSeq.trim() !== '') {
+      return { deviceId, dSeq };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Entry ids whose inbound top-level `d_seq` matches the previous inbound
+ * report for the same device (still kept in the log for debugging).
+ */
+export function findDuplicateDSeqEntryIds(entries: WsTrafficEntry[]): Set<string> {
+  const lastByDevice = new Map<string, string>();
+  const duplicates = new Set<string>();
+  for (const entry of entries) {
+    if (entry.direction !== 'in') continue;
+    const parsed = readInboundDeviceSeq(entry.raw);
+    if (!parsed) continue;
+    if (lastByDevice.get(parsed.deviceId) === parsed.dSeq) {
+      duplicates.add(entry.id);
+    } else {
+      lastByDevice.set(parsed.deviceId, parsed.dSeq);
+    }
+  }
+  return duplicates;
+}

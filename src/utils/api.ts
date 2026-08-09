@@ -39,6 +39,8 @@ export type EwelinkDevice = {
 export type EwelinkDeviceStatus = {
   params: Record<string, unknown>;
   online?: boolean;
+  /** Last applied WS `d_seq` for this device (skip duplicate measurement reports). */
+  dSeq?: number | string;
 };
 
 function randomState(): string {

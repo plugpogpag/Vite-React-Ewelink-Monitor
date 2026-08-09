@@ -52,10 +52,11 @@ UI shows `CURRENT_RELEASE` when it matches manifest version (or always show `CUR
 Suggested highlights (Thai) — keep in sync with `src/pages/options/releaseNotes.ts` / `product.md` v1.0.0:
 
 1. แดชบอร์ดอุปกรณ์เรียลไทม์ — สถานะ สวิตช์ มิเตอร์  
-2. แท็บ Monitor — ทราฟฟิก WebSocket ดิบ  
-3. ประมาณการบิล กฟน. non-TOU + Ft + ประวัติรอบ + PDF  
-4. สรุปบิลใน popup / ตั้งค่าใน Options  
-5. ประวัติพลังงานรายวัน–ชั่วโมง กราฟ/heatmap + นำเข้า eWeLink  
+2. อัปเดตค่าวัดใช้ `d_seq` กันซ้ำบนการ์ดอุปกรณ์  
+3. แท็บ Monitor — ทราฟฟิก WebSocket ดิบ + ไฮไลต์ `d_seq` ซ้ำ  
+4. ประมาณการบิล กฟน. non-TOU + Ft + ประวัติรอบ + PDF  
+5. สรุปบิลใน popup / ตั้งค่าใน Options  
+6. ประวัติพลังงานรายวัน–ชั่วโมง กราฟ/heatmap + นำเข้า eWeLink  
 
 ### UI
 

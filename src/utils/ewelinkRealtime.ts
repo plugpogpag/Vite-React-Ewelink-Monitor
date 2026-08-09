@@ -15,7 +15,11 @@ function randomNonce(length = 8): string {
 
 export type DevicePushHandler = (
   deviceId: string,
-  patch: { params?: Record<string, unknown>; online?: boolean },
+  patch: {
+    params?: Record<string, unknown>;
+    online?: boolean;
+    dSeq?: number | string;
+  },
 ) => void;
 
 const AUTH_TIMEOUT_MS = 15_000;
@@ -196,7 +200,11 @@ export function startEwelinkRealtimeSession(
 
           const push = parseDevicePushMessage(msg);
           if (push) {
-            onUpdate(push.deviceId, { params: push.params, online: push.online });
+            onUpdate(push.deviceId, {
+              params: push.params,
+              online: push.online,
+              dSeq: push.dSeq,
+            });
           }
         };
 

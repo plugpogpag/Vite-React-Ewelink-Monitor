@@ -1,12 +1,18 @@
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { queryKeys } from '@/hooks/queryKeys';
 import type { EwelinkDevice } from '@/utils/api';
 import {
+  applyDeviceStatusPush,
   buildStatusMapFromDevices,
+  clearLastAppliedDeviceSeq,
   patchSwitchInStatusCaches,
   seedStatusesFromDevices,
 } from '@/utils/deviceStatusCache';
+
+beforeEach(() => {
+  clearLastAppliedDeviceSeq();
+});
 
 function makeDevice(
   id: string,
@@ -80,6 +86,20 @@ describe('seedStatusesFromDevices', () => {
       },
     });
   });
+
+  it('keeps live dSeq across list re-seed', () => {
+    const qc = new QueryClient();
+    const key = queryKeys.deviceStatuses(['m1']);
+    qc.setQueryData(key, {
+      m1: { online: true, params: { power: 10 }, dSeq: 42 },
+    });
+
+    seedStatusesFromDevices(qc, [makeDevice('m1', true, { power: 1 })]);
+
+    expect(qc.getQueryData(key)).toEqual({
+      m1: { online: true, params: { power: 10 }, dSeq: 42 },
+    });
+  });
 });
 
 describe('patchSwitchInStatusCaches', () => {
@@ -108,5 +128,133 @@ describe('patchSwitchInStatusCaches', () => {
       { outlet: 2, switch: 'on' },
       { outlet: 3, switch: 'on' },
     ]);
+  });
+});
+
+describe('applyDeviceStatusPush d_seq', () => {
+  it('applies measurement push and stores dSeq', () => {
+    const qc = new QueryClient();
+    const key = queryKeys.deviceStatuses(['pow']);
+    qc.setQueryData(key, { pow: { online: true, params: { power: 100 } } });
+
+    applyDeviceStatusPush(qc, 'pow', {
+      params: { power: 200 },
+      dSeq: 1574303644676,
+    });
+
+    expect(qc.getQueryData(key)).toEqual({
+      pow: {
+        online: true,
+        params: { power: 200 },
+        dSeq: 1574303644676,
+      },
+    });
+  });
+
+  it('skips update when d_seq matches previous', () => {
+    const qc = new QueryClient();
+    const key = queryKeys.deviceStatuses(['pow']);
+    const prev = {
+      pow: { online: true, params: { power: 200 }, dSeq: 99 },
+    };
+    qc.setQueryData(key, prev);
+
+    applyDeviceStatusPush(qc, 'pow', {
+      params: { power: 999 },
+      dSeq: 99,
+    });
+
+    expect(qc.getQueryData(key)).toBe(prev);
+    expect(qc.getQueryData(key)).toEqual({
+      pow: { online: true, params: { power: 200 }, dSeq: 99 },
+    });
+  });
+
+  it('skips duplicate d_seq even when another deviceStatuses cache lacks the device', () => {
+    const qc = new QueryClient();
+    const liveKey = queryKeys.deviceStatuses(['pow']);
+    const staleFamilyKey = queryKeys.deviceStatuses(['other']);
+    qc.setQueryData(liveKey, {
+      pow: { online: true, params: { power: 100 } },
+    });
+    qc.setQueryData(staleFamilyKey, {
+      other: { online: true, params: { switch: 'on' } },
+    });
+
+    applyDeviceStatusPush(qc, 'pow', {
+      params: { power: 200 },
+      dSeq: 99,
+    });
+    const afterFirst = qc.getQueryData(liveKey);
+    expect(afterFirst).toEqual({
+      pow: { online: true, params: { power: 200 }, dSeq: 99 },
+    });
+    const updatedAtBefore = qc.getQueryState(liveKey)?.dataUpdatedAt;
+
+    applyDeviceStatusPush(qc, 'pow', {
+      params: { power: 999 },
+      dSeq: 99,
+    });
+
+    expect(qc.getQueryData(liveKey)).toBe(afterFirst);
+    expect(qc.getQueryState(liveKey)?.dataUpdatedAt).toBe(updatedAtBefore);
+  });
+
+  it('skips duplicate d_seq after statuses query key remount without dSeq', () => {
+    const qc = new QueryClient();
+    const oldKey = queryKeys.deviceStatuses(['pow']);
+    qc.setQueryData(oldKey, { pow: { online: true, params: { power: 1 } } });
+
+    applyDeviceStatusPush(qc, 'pow', {
+      params: { power: 200 },
+      dSeq: 55,
+    });
+
+    const newKey = queryKeys.deviceStatuses(['pow', 'sw']);
+    qc.setQueryData(newKey, {
+      pow: { online: true, params: { power: 200 } },
+      sw: { online: true, params: { switch: 'off' } },
+    });
+    const remounted = qc.getQueryData(newKey);
+    const updatedAtBefore = qc.getQueryState(newKey)?.dataUpdatedAt;
+
+    applyDeviceStatusPush(qc, 'pow', {
+      params: { power: 999 },
+      dSeq: 55,
+    });
+
+    expect(qc.getQueryData(newKey)).toBe(remounted);
+    expect(qc.getQueryState(newKey)?.dataUpdatedAt).toBe(updatedAtBefore);
+  });
+
+  it('updates when d_seq changes', () => {
+    const qc = new QueryClient();
+    const key = queryKeys.deviceStatuses(['pow']);
+    qc.setQueryData(key, {
+      pow: { online: true, params: { power: 200 }, dSeq: 99 },
+    });
+
+    applyDeviceStatusPush(qc, 'pow', {
+      params: { power: 300 },
+      dSeq: 100,
+    });
+
+    expect(qc.getQueryData(key)).toEqual({
+      pow: { online: true, params: { power: 300 }, dSeq: 100 },
+    });
+  });
+
+  it('applies push without d_seq even if previous dSeq exists', () => {
+    const qc = new QueryClient();
+    const key = queryKeys.deviceStatuses(['sw']);
+    qc.setQueryData(key, {
+      sw: { online: true, params: { switch: 'off' }, dSeq: 1 },
+    });
+
+    applyDeviceStatusPush(qc, 'sw', { params: { switch: 'on' } });
+
+    expect(qc.getQueryData(key)).toEqual({
+      sw: { online: true, params: { switch: 'on' }, dSeq: 1 },
+    });
   });
 });

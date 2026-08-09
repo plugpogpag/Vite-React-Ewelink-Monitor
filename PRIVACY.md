@@ -30,7 +30,7 @@ Data is used only to provide the Extension’s features:
 ## Where data is stored
 
 - On your device via `chrome.storage.local`
-- Temporarily in memory while the Extension is running (including realtime WebSocket traffic in the Monitor tab, which is not persisted after the popup closes)
+- Temporarily in memory while the Extension is running (including realtime WebSocket traffic in the Monitor tab, which is not persisted after the popup closes; duplicate `d_seq` highlighting is display-only)
 
 We do not sell your data. We do not use your data for advertising.
 
