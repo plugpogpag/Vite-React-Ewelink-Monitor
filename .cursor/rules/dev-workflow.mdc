@@ -1,0 +1,69 @@
+---
+description: Pre-dev ponytail; post-task lint/build/test ↔ review loop until done
+alwaysApply: true
+---
+
+# Dev workflow — Ponytail → validate ↔ review until done
+
+## Before any coding / feature / bugfix
+
+1. **Ponytail gate (required)** — load / follow the **ponytail** skill at **full** unless the user sets another level (`lite` / `ultra`).
+2. Understand the problem and read the real code path end-to-end first.
+3. Climb the ladder; stop at the first rung that works:
+   - Does this need to exist? (YAGNI)
+   - Already in this codebase?
+   - Stdlib / already-installed deps?
+   - Fewest files, shortest working diff
+4. Do **not** start editing until you’ve stated in one short line: the chosen rung + what you are *not* building.
+5. Bug fixes = root cause in the shared path, not a symptom patch at one call site.
+
+Off only if the user says `stop ponytail` / `normal mode`.
+
+## After a task is done (required loop)
+
+Do **not** call the task done until the loop exits clean.
+
+### 1. Validate
+
+```bash
+npm run lint
+npm run build
+npm test
+```
+
+Fix failures and re-run until all three are green. If types/logic changed, `npm run typecheck` is useful too — but **lint**, **build**, and **test** are mandatory.
+
+### 2. Review squad
+
+Run a review pass with these lenses (subagents / skills). Local review is fine when there is no open PR / no `.git` — review the local diff or touched files; do **not** invent a GitHub PR comment.
+
+| Lens | Purpose |
+|------|---------|
+| `react-expert` | React 19 client correctness, hooks, Query, types, a11y (Vite Chrome extension — ignore Next.js App Router / RSC) |
+| `vercel-react-best-practices` | Client rules for the diff: bundle, rerender, client fetch — **not** Next server/RSC/waterfall rules |
+| `code-review` | Standards + Spec vs the user ask (two axes); local diff when no PR |
+| `react-specialist` | Fit with existing popup/options/billing patterns |
+
+Report only **Important/Critical** (≥80 confidence). Skip nits.
+
+### 3. Fix → validate again → re-review (loop)
+
+If there are real Important/Critical findings (or you changed code):
+
+1. Fix them (or ask the user before skipping).
+2. Re-run **lint** + **build** + **test** until green.
+3. Re-run the **review squad** on the new diff.
+4. Repeat **fix → validate → review** until:
+   - lint, build, and test are green, **and**
+   - review finds no open Important/Critical issues
+
+Only then declare the task done.
+
+## Do not
+
+- Skip the ponytail gate “because the change is small”
+- Skip **lint**, **build**, or **test** after a code change
+- Stop after one review if findings led to more code changes
+- Skip the review squad after shipping a code change
+- Add deps, abstractions, or docs the user did not ask for
+- Commit/push unless the user explicitly asks
