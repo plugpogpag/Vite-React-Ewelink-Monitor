@@ -6,7 +6,7 @@ export type ReleaseNote = {
 
 /** User-facing notes for the current shipping baseline (v1.0.0). */
 export const CURRENT_RELEASE: ReleaseNote = {
-  version: '1.0.0',
+  version: '1.0.1',
   title: 'รุ่นแรก',
   highlights: [
     'แดชบอร์ดอุปกรณ์แบบเรียลไทม์ใน popup — ดูสถานะ ควบคุมสวิตช์ และดูค่ามิเตอร์',
