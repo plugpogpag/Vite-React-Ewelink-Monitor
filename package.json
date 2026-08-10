@@ -14,7 +14,8 @@
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest",
-    "pack:team": "bash scripts/pack-team-zip.sh"
+    "pack:team": "bash scripts/pack-team-zip.sh",
+    "pack:store": "bash scripts/pack-store-zip.sh"
   },
   "dependencies": {
     "@fontsource/noto-sans-thai": "^5.3.0",

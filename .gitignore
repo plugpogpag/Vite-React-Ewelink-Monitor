@@ -11,8 +11,9 @@ extension.pem
 .extension-public-key.txt
 .extension-id.txt
 
-# Unpacked team zip contents
+# Unpacked pack outputs (keep the .zip artifacts)
 release/*-team/
+release/*-store/
 
 # Brainstorming visual companion
 .superpowers/

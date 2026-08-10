@@ -3,11 +3,13 @@
 | File | Notes |
 |------|-------|
 | `ewelink-monitor-<version>-team.zip` | Internal Load unpacked (stable ID via manifest `key`) |
+| `ewelink-monitor-<version>-store.zip` | Chrome Web Store upload (no `key` in manifest) |
 
 Rebuild:
 
 ```bash
 npm run pack:team
+npm run pack:store
 ```
 
 ## IDs
