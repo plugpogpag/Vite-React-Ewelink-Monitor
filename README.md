@@ -69,6 +69,7 @@ npm run dev        # watch + build → dist_chrome/
 | `npm run dev` | Watch + build Chrome extension |
 | `npm run build` | Production build → `dist_chrome/` |
 | `npm run pack:team` | Build + zip สำหรับแจกทีม → `release/ewelink-monitor-<ver>-team.zip` |
+| `npm run pack:store` | Build + zip สำหรับ Chrome Web Store (ไม่มี `key`) → `release/ewelink-monitor-<ver>-store.zip` |
 | `npm run typecheck` | ตรวจ TypeScript |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest (ครั้งเดียว) |
