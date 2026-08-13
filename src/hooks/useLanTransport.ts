@@ -2,10 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/hooks/queryKeys';
 import {
+  agentWsUrl,
+  defaultLanSettings,
   getDeviceCache,
   getLanSettings,
+  keysFromCachedThings,
   lanFetchDevices,
   lanPutKeys,
+  mergeCachedThingsWithManualKeys,
+  parseLanDevicesMessage,
   setLanSettings,
   LAN_CACHE_KEY,
   LAN_SETTINGS_KEY,
@@ -16,6 +21,7 @@ import {
 } from '@/utils/lanTransport';
 
 const POLL_MS = 1500;
+const WS_RECONNECT_MS = 2000;
 
 function toSnapshots(list: LanDeviceSnapshot[]): Record<string, LanDeviceSnapshot> {
   const out: Record<string, LanDeviceSnapshot> = {};
@@ -29,27 +35,15 @@ function trimOrEmpty(v: string | undefined): string {
   return (v ?? '').trim();
 }
 
-function mergeKeys(cache: CachedThing[], manualKeys: Record<string, string>) {
-  const byId = new Map<string, { devicekey: string; uiid?: number }>();
-
-  for (const thing of cache) {
-    const devicekey = trimOrEmpty(thing.devicekey);
-    if (!devicekey) continue;
-    byId.set(thing.deviceid, { devicekey, uiid: thing.uiid });
-  }
-
-  for (const [deviceid, key] of Object.entries(manualKeys)) {
-    const devicekey = trimOrEmpty(key);
-    if (!devicekey) continue;
-    const prev = byId.get(deviceid);
-    byId.set(deviceid, { devicekey, uiid: prev?.uiid });
-  }
-
-  return Array.from(byId, ([deviceid, meta]) => ({
-    deviceid,
-    devicekey: meta.devicekey,
-    uiid: meta.uiid,
-  }));
+function sameManualKeys(
+  a: Record<string, string> | undefined,
+  b: Record<string, string> | undefined,
+): boolean {
+  const left = a ?? {};
+  const right = b ?? {};
+  const ids = Object.keys(left);
+  if (ids.length !== Object.keys(right).length) return false;
+  return ids.every((id) => left[id] === right[id]);
 }
 
 export function useLanTransport(poll: boolean): {
@@ -102,14 +96,13 @@ export function useLanTransport(poll: boolean): {
       if (!hasSettings && !hasCache) return;
 
       if (hasSettings) {
-        const prevMode = (changes[LAN_SETTINGS_KEY].oldValue as LanSettings | undefined)
-          ?.mode;
-        const nextMode = (changes[LAN_SETTINGS_KEY].newValue as LanSettings | undefined)
-          ?.mode;
+        const fallback = defaultLanSettings();
+        const prev = (changes[LAN_SETTINGS_KEY].oldValue as LanSettings | undefined) ?? fallback;
+        const next = (changes[LAN_SETTINGS_KEY].newValue as LanSettings | undefined) ?? fallback;
         void getLanSettings()
           .then((s) => {
             setSettingsState(s);
-            if (prevMode !== undefined && nextMode !== undefined && prevMode !== nextMode) {
+            if (prev.mode !== next.mode || !sameManualKeys(prev.manualKeys, next.manualKeys)) {
               invalidateDevices();
             }
           })
@@ -126,10 +119,11 @@ export function useLanTransport(poll: boolean): {
     return () => chrome.storage.onChanged.removeListener(onChanged);
   }, [invalidateDevices]);
 
+  const manualKeys = settings?.manualKeys;
   const keysPayload = useMemo(() => {
-    if (!settings) return [];
-    return mergeKeys(cache, settings.manualKeys);
-  }, [cache, settings]);
+    if (!manualKeys) return [];
+    return keysFromCachedThings(mergeCachedThingsWithManualKeys(cache, manualKeys));
+  }, [cache, manualKeys]);
 
   useEffect(() => {
     if (!settings) return;
@@ -159,25 +153,89 @@ export function useLanTransport(poll: boolean): {
     }
 
     let stopped = false;
+    let socket: WebSocket | null = null;
+    let reconnectTimer = 0;
+    let pollTimer = 0;
+    let polling = false;
+    let wsOpened = false;
 
-    const tick = async () => {
-      try {
-        const list = await lanFetchDevices(settings);
-        if (stopped) return;
-        setAgentOk(true);
-        setSnapshots(toSnapshots(list));
-      } catch (err) {
-        if (stopped) return;
-        setAgentOk(false);
-        console.error(err);
-      }
+    const stopPoll = () => {
+      if (!pollTimer) return;
+      window.clearInterval(pollTimer);
+      pollTimer = 0;
     };
 
-    void tick();
-    const id = window.setInterval(() => void tick(), POLL_MS);
+    const startPoll = () => {
+      if (stopped || pollTimer) return;
+      polling = true;
+      const tick = async () => {
+        try {
+          const list = await lanFetchDevices(settings);
+          if (stopped || !polling) return;
+          setAgentOk(true);
+          setSnapshots(toSnapshots(list));
+        } catch (err) {
+          if (stopped || !polling) return;
+          setAgentOk(false);
+          console.error(err);
+        }
+      };
+      void tick();
+      pollTimer = window.setInterval(() => void tick(), POLL_MS);
+    };
+
+    const connectWs = () => {
+      if (stopped) return;
+      let url: string;
+      try {
+        url = agentWsUrl(settings);
+      } catch (err) {
+        console.error(err);
+        setAgentOk(false);
+        return;
+      }
+
+      const next = new WebSocket(url);
+      socket = next;
+
+      next.onopen = () => {
+        wsOpened = true;
+        polling = false;
+        stopPoll();
+        if (!stopped) setAgentOk(true);
+      };
+
+      next.onmessage = (event) => {
+        if (stopped || typeof event.data !== 'string') return;
+        const list = parseLanDevicesMessage(event.data);
+        if (!list) return;
+        setSnapshots(toSnapshots(list));
+        setAgentOk(true);
+      };
+
+      next.onclose = () => {
+        if (socket === next) socket = null;
+        if (stopped) return;
+        if (!wsOpened && !polling) {
+          startPoll();
+          return;
+        }
+        if (polling) return;
+        setAgentOk(false);
+        reconnectTimer = window.setTimeout(connectWs, WS_RECONNECT_MS);
+      };
+    };
+
+    connectWs();
+
     return () => {
       stopped = true;
-      window.clearInterval(id);
+      stopPoll();
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (socket) {
+        socket.onclose = null;
+        socket.close();
+      }
     };
   }, [poll, settings]);
 

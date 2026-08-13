@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  AutoComplete,
   Button,
   Card,
   Form,
@@ -15,9 +16,11 @@ import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
 import SaveOutlined from '@ant-design/icons/es/icons/SaveOutlined';
 import {
   DEFAULT_LAN_PORT,
+  getDeviceCache,
   getLanSettings,
   lanHealth,
   setLanSettings,
+  type CachedThing,
   type LanSettings,
   type TransportMode,
 } from '@/utils/lanTransport';
@@ -47,18 +50,37 @@ export default function LanPanel() {
   const [agentStatus, setAgentStatus] = useState<AgentStatus>('unknown');
   const [deviceIdInput, setDeviceIdInput] = useState('');
   const [deviceKeyInput, setDeviceKeyInput] = useState('');
+  const [cache, setCache] = useState<CachedThing[]>([]);
 
   const manualKeyList = useMemo(() => {
     const keys = settings?.manualKeys ?? {};
     return Object.keys(keys).sort((a, b) => a.localeCompare(b));
   }, [settings?.manualKeys]);
 
+  const cacheById = useMemo(() => {
+    const map = new Map<string, CachedThing>();
+    for (const thing of cache) map.set(thing.deviceid, thing);
+    return map;
+  }, [cache]);
+
+  const deviceIdOptions = useMemo(
+    () =>
+      cache.map((thing) => ({
+        value: thing.deviceid,
+        label: thing.name && thing.name !== thing.deviceid
+          ? `${thing.name} · ${thing.deviceid}`
+          : thing.deviceid,
+      })),
+    [cache],
+  );
+
   useEffect(() => {
     let mounted = true;
-    void getLanSettings()
-      .then((next) => {
+    void Promise.all([getLanSettings(), getDeviceCache()])
+      .then(([next, things]) => {
         if (!mounted) return;
         setSettings(next);
+        setCache(things);
         form.setFieldsValue({
           mode: next.mode,
           token: next.token,
@@ -270,11 +292,19 @@ export default function LanPanel() {
           />
 
           <Space direction="vertical" size={8} style={{ width: '100%' }}>
-            <Input
+            <AutoComplete
               value={deviceIdInput}
-              onChange={(e) => setDeviceIdInput(e.target.value)}
-              placeholder="deviceid"
-              autoComplete="off"
+              onChange={setDeviceIdInput}
+              options={deviceIdOptions}
+              placeholder="เลือกอุปกรณ์ หรือพิมพ์ deviceid"
+              aria-label="เลือกอุปกรณ์ หรือพิมพ์ deviceid"
+              filterOption={(input, option) => {
+                const q = input.trim().toLowerCase();
+                const value = String(option?.value ?? '').toLowerCase();
+                const label = String(option?.label ?? '').toLowerCase();
+                return value.includes(q) || label.includes(q);
+              }}
+              style={{ width: '100%' }}
             />
             <Input.Password
               value={deviceKeyInput}
@@ -293,27 +323,31 @@ export default function LanPanel() {
             </Text>
           ) : (
             <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              {manualKeyList.map((deviceid) => (
-                <div
-                  key={deviceid}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    padding: '8px 10px',
-                    border: `1px solid ${tokens.border}`,
-                    borderRadius: 10,
-                  }}
-                >
-                  <Text copyable style={{ fontSize: 12, wordBreak: 'break-all' }}>
-                    {deviceid}
-                  </Text>
-                  <Button size="small" danger onClick={() => void onRemoveManualKey(deviceid)} loading={saving}>
-                    ลบ
-                  </Button>
-                </div>
-              ))}
+              {manualKeyList.map((deviceid) => {
+                const name = cacheById.get(deviceid)?.name?.trim();
+                const label = name && name !== deviceid ? `${name} · ${deviceid}` : deviceid;
+                return (
+                  <div
+                    key={deviceid}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '8px 10px',
+                      border: `1px solid ${tokens.border}`,
+                      borderRadius: 10,
+                    }}
+                  >
+                    <Text copyable={{ text: deviceid }} style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                      {label}
+                    </Text>
+                    <Button size="small" danger onClick={() => void onRemoveManualKey(deviceid)} loading={saving}>
+                      ลบ
+                    </Button>
+                  </div>
+                );
+              })}
             </Space>
           )}
         </Space>

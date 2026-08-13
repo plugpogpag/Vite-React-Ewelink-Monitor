@@ -149,7 +149,7 @@ Vite-React-Ewelink-Monitor/
 ├── design.md                  # MegaMan.EXE palette
 ├── product.md                 # นิยามผลิตภัณฑ์
 ├── PRIVACY.md                 # privacy policy
-├── companion/                 # LAN agent (ทางเลือก) — zeroconf + HTTP 127.0.0.1:18721
+├── companion/                 # LAN agent (ทางเลือก) — zeroconf + HTTP/WS 127.0.0.1:18721
 ├── src/
 │   ├── pages/
 │   │   ├── popup/             # Dashboard + WS monitor 560×600

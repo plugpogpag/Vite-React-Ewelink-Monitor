@@ -59,7 +59,7 @@
 | TOU / On–Off Peak | **นอกขอบเขต** |
 | โหมดขนส่ง (1.1.0) | **ออโต / cloud / LAN** — Options + popup ค่าเดียวกัน; ค่าเริ่มต้น **ออโต**; cloud = พฤติกรรม 1.0.x |
 | Companion | **ทางเลือก** — Python agent bind `127.0.0.1:18721` + shared token; **ไม่** login eWeLink; พอร์ตคงที่ |
-| สวิตช์ / มิเตอร์ LAN | โหมด `auto`/`lan` เมื่อ snapshot สด; โหมด `lan` **ไม่**ฟอล์แบค cloud ถ้า agent ล่ม |
+| สวิตช์ / มิเตอร์ LAN | โหมด `auto`/`lan` เมื่อ snapshot สด (WS จาก agent, ฟอล์แบค poll); โหมด `lan` **ไม่**ฟอล์แบค cloud ถ้า agent ล่ม |
 | บิล / ประวัติชั่วโมง | **cloud เท่านั้น** (`getHoursKwh`) — ไม่ดึงผ่าน LAN |
 | devicekey | เก็บในเครื่อง (แคช + manualKeys + agent) เพื่อถอดรหัส LAN — **ไม่ส่งไปเซิร์ฟเวอร์ของเรา** (ไม่มี) |
 | WS Monitor | แสดงเฟรมบน shared realtime socket ใน popup; **ไม่** persist หลังปิด popup; **ไม่** จับ one-shot WS ของ billing; **ไม่** กรองเฟรมออก — ไฮไลต์ inbound ที่ `d_seq` ซ้ำ; **ซ่อนในโหมด LAN** |

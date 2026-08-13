@@ -7,7 +7,13 @@ import {
   setDeviceCache,
   thingFromItemData,
   cachedThingsToDevices,
+  mergeCachedThingsWithManualKeys,
 } from '@/utils/lanTransport';
+
+async function devicesFromLanCache(manualKeys: Record<string, string>) {
+  const merged = mergeCachedThingsWithManualKeys(await getDeviceCache(), manualKeys);
+  return merged.length > 0 ? cachedThingsToDevices(merged) : [];
+}
 
 export function useDevicesQuery(familyId: string | undefined) {
   return useQuery({
@@ -15,12 +21,11 @@ export function useDevicesQuery(familyId: string | undefined) {
     queryFn: async () => {
       const settings = await getLanSettings();
       if (settings.mode === 'lan') {
-        return cachedThingsToDevices(await getDeviceCache());
+        return devicesFromLanCache(settings.manualKeys);
       }
       if (!familyId) {
         if (settings.mode === 'auto') {
-          const cache = await getDeviceCache();
-          if (cache.length > 0) return cachedThingsToDevices(cache);
+          return devicesFromLanCache(settings.manualKeys);
         }
         return [];
       }
@@ -31,8 +36,8 @@ export function useDevicesQuery(familyId: string | undefined) {
         return list;
       } catch (err) {
         if (settings.mode === 'auto') {
-          const cache = await getDeviceCache();
-          if (cache.length > 0) return cachedThingsToDevices(cache);
+          const fallback = await devicesFromLanCache(settings.manualKeys);
+          if (fallback.length > 0) return fallback;
         }
         throw err;
       }

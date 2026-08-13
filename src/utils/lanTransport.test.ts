@@ -4,10 +4,14 @@ import {
   LAN_CACHE_KEY,
   LAN_FRESH_MS,
   LAN_SETTINGS_KEY,
+  agentWsUrl,
   cachedThingsToDevices,
   defaultLanSettings,
   getDeviceCache,
   getLanSettings,
+  keysFromCachedThings,
+  mergeCachedThingsWithManualKeys,
+  parseLanDevicesMessage,
   pickDeviceSource,
   setDeviceCache,
   setLanSettings,
@@ -33,6 +37,27 @@ describe('pickDeviceSource', () => {
   it('auto uses cloud when snapshot stale or missing', () => {
     expect(pickDeviceSource('auto', fresh, 1_000 + LAN_FRESH_MS + 1)).toBe('cloud');
     expect(pickDeviceSource('auto', undefined, 2_000)).toBe('cloud');
+  });
+});
+
+describe('LAN websocket helpers', () => {
+  it('agentWsUrl encodes token on localhost', () => {
+    expect(
+      agentWsUrl({
+        mode: 'lan',
+        agentPort: DEFAULT_LAN_PORT,
+        token: 'ab/c+',
+        manualKeys: {},
+      }),
+    ).toBe(`ws://127.0.0.1:${DEFAULT_LAN_PORT}/v1/ws?token=${encodeURIComponent('ab/c+')}`);
+  });
+
+  it('parseLanDevicesMessage reads devices array', () => {
+    expect(parseLanDevicesMessage('{"devices":[{"deviceid":"a","params":{},"updatedAt":1,"online":true}]}')).toEqual([
+      { deviceid: 'a', params: {}, updatedAt: 1, online: true },
+    ]);
+    expect(parseLanDevicesMessage('{')).toBeNull();
+    expect(parseLanDevicesMessage('{"devices":null}')).toBeNull();
   });
 });
 
@@ -185,6 +210,47 @@ describe('thingFromItemData / cachedThingsToDevices', () => {
       devicekey: baseDevice.itemData.devicekey,
       extra: { uiid: 190 },
     });
+  });
+});
+
+describe('mergeCachedThingsWithManualKeys', () => {
+  const cached = {
+    deviceid: 'dev1',
+    name: 'POWCT',
+    brandName: 'Sonoff',
+    productModel: 'POWCT',
+    online: true,
+    devicekey: 'cloud-key',
+    uiid: 190,
+  };
+
+  it('overrides cache devicekey and stubs unknown ids', () => {
+    const merged = mergeCachedThingsWithManualKeys([cached], {
+      dev1: 'manual-key',
+      '  newdev  ': '  new-key  ',
+      blank: '   ',
+    });
+
+    expect(merged).toEqual([
+      { ...cached, devicekey: 'manual-key' },
+      {
+        deviceid: 'newdev',
+        name: 'newdev',
+        brandName: '',
+        productModel: '',
+        online: false,
+        devicekey: 'new-key',
+      },
+    ]);
+  });
+
+  it('keysFromCachedThings skips empty keys and keeps uiid', () => {
+    expect(
+      keysFromCachedThings([
+        cached,
+        { deviceid: 'x', name: 'x', brandName: '', productModel: '', online: false },
+      ]),
+    ).toEqual([{ deviceid: 'dev1', devicekey: 'cloud-key', uiid: 190 }]);
   });
 });
 

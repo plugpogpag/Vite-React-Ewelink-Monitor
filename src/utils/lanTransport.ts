@@ -119,6 +119,53 @@ export function cachedThingsToDevices(things: CachedThing[]): EwelinkDevice[] {
   }));
 }
 
+/** Overlay manualKeys onto cache. Unknown ids become stubs so LAN-only works. */
+export function mergeCachedThingsWithManualKeys(
+  cache: CachedThing[],
+  manualKeys: Record<string, string>,
+): CachedThing[] {
+  const byId = new Map<string, CachedThing>();
+  for (const thing of cache) {
+    byId.set(thing.deviceid, thing);
+  }
+  for (const [rawId, rawKey] of Object.entries(manualKeys)) {
+    const deviceid = rawId.trim();
+    const devicekey = rawKey.trim();
+    if (!deviceid || !devicekey) continue;
+    const prev = byId.get(deviceid);
+    if (prev) {
+      byId.set(deviceid, { ...prev, devicekey });
+    } else {
+      // ponytail: stub has no productModel/uiid — POWCT card needs cache or cloud sync
+      byId.set(deviceid, {
+        deviceid,
+        name: deviceid,
+        brandName: '',
+        productModel: '',
+        online: false,
+        devicekey,
+      });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+export function keysFromCachedThings(
+  things: CachedThing[],
+): { deviceid: string; devicekey: string; uiid?: number }[] {
+  const out: { deviceid: string; devicekey: string; uiid?: number }[] = [];
+  for (const thing of things) {
+    const devicekey = (thing.devicekey ?? '').trim();
+    if (!devicekey) continue;
+    out.push({
+      deviceid: thing.deviceid,
+      devicekey,
+      uiid: thing.uiid,
+    });
+  }
+  return out;
+}
+
 export function pickDeviceSource(
   mode: TransportMode,
   snapshot: LanDeviceSnapshot | undefined,
@@ -136,6 +183,21 @@ export function pickDeviceSource(
 export function agentBaseUrl(port?: number): string {
   const usePort = port ?? DEFAULT_LAN_PORT;
   return `http://127.0.0.1:${usePort}`;
+}
+
+export function agentWsUrl(settings: LanSettings): string {
+  const token = requireLanToken(settings);
+  const port = settings.agentPort ?? DEFAULT_LAN_PORT;
+  return `ws://127.0.0.1:${port}/v1/ws?token=${encodeURIComponent(token)}`;
+}
+
+export function parseLanDevicesMessage(raw: string): LanDeviceSnapshot[] | null {
+  try {
+    const body = JSON.parse(raw) as { devices?: LanDeviceSnapshot[] };
+    return Array.isArray(body.devices) ? body.devices : null;
+  } catch {
+    return null;
+  }
 }
 
 function requireLanToken(settings: LanSettings): string {

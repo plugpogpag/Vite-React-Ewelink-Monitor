@@ -41,7 +41,8 @@
     "wss://*.coolkit.cc/*",
     "wss://*.coolkit.cn/*",
     "https://www.mea.or.th/*",
-    "http://127.0.0.1:18721/*"
+    "http://127.0.0.1:18721/*",
+    "ws://127.0.0.1:18721/*"
   ],
   "web_accessible_resources": [
     {

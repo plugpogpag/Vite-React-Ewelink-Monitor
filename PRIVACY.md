@@ -36,7 +36,7 @@ We do not sell your data. We do not use your data for advertising.
 
 ### Optional local companion (LAN mode)
 
-The Extension can optionally communicate with a local Python "companion" agent running on your machine at `http://127.0.0.1:18721` (LAN mode). When you enable LAN mode and run the companion:
+The Extension can optionally communicate with a local Python "companion" agent running on your machine at `http://127.0.0.1:18721` (LAN mode, including `ws://127.0.0.1:18721` for live snapshots). When you enable LAN mode and run the companion:
 
 - Device snapshots (meter readings, switch state) and switch commands may be routed directly between the Extension and the companion on your local network. These messages stay on your LAN / this machine and are not sent to any external servers.
 - A per-device `devicekey` used to decrypt LAN traffic is stored locally (in `chrome.storage.local` and, where needed, the local companion agent) to enable encrypted communication. This `devicekey` is kept on your device and is not transmitted to our servers (we do not operate any servers).
@@ -55,7 +55,7 @@ Those services are governed by their own privacy policies. The Extension does no
 - **storage** — save settings, tokens, and billing data locally  
 - **identity** — eWeLink OAuth via `chrome.identity.launchWebAuthFlow`  
 - **alarms** — schedule billing cycle close and Ft refresh  
-- **Host access** — CoolKit / eWeLink HTTPS+WSS, MEA HTTPS, and optionally `http://127.0.0.1:18721` for the local LAN companion
+- **Host access** — CoolKit / eWeLink HTTPS+WSS, MEA HTTPS, and optionally `http://127.0.0.1:18721` / `ws://127.0.0.1:18721` for the local LAN companion
 
 ## Your choices
 
