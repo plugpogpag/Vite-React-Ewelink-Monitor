@@ -9,8 +9,8 @@
 | รูปแบบ | Chrome extension (ระยะแรก) |
 | ผู้ใช้หลัก | เจ้าของบ้าน / ผู้ดูแลวงจรไฟฟ้า ที่ใช้ SONOFF (POWCT และสวิตช์) ร่วมกับบัญชี eWeLink |
 | พื้นที่อัตรา | การไฟฟ้านครหลวง (กฟน.) |
-| สถานะเอกสาร | **v1.0.0 — รุ่นแรกที่ ship**: แดชบอร์ดเรียลไทม์ + มอนิเตอร์ WS + ประมาณการบิล กฟน. + ประวัติพลังงาน |
-| เวอร์ชัน | 1.0.0 |
+| สถานะเอกสาร | **v1.1.0 — implemented รอ ship**: cloud / LAN / ออโต + companion ทางเลือก; CWS ยัง **1.0.x** |
+| เวอร์ชัน | 1.1.0 (โค้ดใน repo) · Store 1.0.x |
 
 ---
 
@@ -19,13 +19,14 @@
 พนักงานจดมิเตอร์มาเวลาไม่แน่นอน ทำให้ประมาณการใช้ไฟต่อรอบยาก  
 มีหลายวงจรวัดด้วย [SONOFF POWCT](https://sonoff.tech/products/sonoff-pow-ring-smart-power-meter-powct) แต่ต้องการ **ยอดรวมเป็นบิลเดียว** และอยากเทียบกับสูตรคำนวณบนเว็บ [กฟน. คำนวณค่าไฟฟ้า](https://www.mea.or.th/our-services/mea-service/e-service/electric-monthly-calculate)
 
-นอกจากนี้ต้องการ **เฝ้าดูและควบคุมอุปกรณ์ eWeLink ในที่เดียว** (สวิตช์ / มิเตอร์) โดยไม่ต้องสลับไปแอปตลอด และมีทางไล่ดูทราฟฟิก WebSocket เมื่อดีบัก
+นอกจากนี้ต้องการ **เฝ้าดูและควบคุมอุปกรณ์ eWeLink ในที่เดียว** (สวิตช์ / มิเตอร์) โดยไม่ต้องสลับไปแอปตลอด มีทางไล่ดูทราฟฟิก WebSocket เมื่อดีบัก และเมื่อ **ไม่อยากใช้ cloud หรือเน็ตล่มแต่ยังอยู่ Wi‑Fi บ้าน** ต้องสั่ง/ดูมิเตอร์ผ่าน **LAN** ได้
 
 ## 2. คุณค่าที่ส่งมอบ
 
-1. **มอนิเตอร์อุปกรณ์** — สถานะเรียลไทม์ผ่าน WebSocket, ควบคุมสวิตช์, ดูค่ามิเตอร์ใน popup  
-2. **ประมาณการค่าไฟฟ้า** ตามรอบเวลาที่กำหนดเอง จากหน่วยจริงของมิเตอร์ แล้วแตกยอดตามประเภทมิเตอร์ กฟน. (ไม่รวม TOU) พร้อมดูย้อนหลังและออก PDF  
+1. **มอนิเตอร์อุปกรณ์** — สถานะเรียลไทม์ผ่าน cloud WebSocket หรือ LAN (เลือกได้), ควบคุมสวิตช์, ดูค่ามิเตอร์ใน popup  
+2. **ประมาณการค่าไฟฟ้า** ตามรอบเวลาที่กำหนดเอง จากหน่วยจริงของมิเตอร์ แล้วแตกยอดตามประเภทมิเตอร์ กฟน. (ไม่รวม TOU) พร้อมดูย้อนหลังและออก PDF — **ยังใช้ cloud เท่านั้น**  
 3. **ประวัติการใช้ไฟ** — ดูหน่วยรายวัน/รายชั่วโมง กราฟ และแผนที่ความร้อน; นำเข้าไฟล์ประวัติจาก eWeLink ได้  
+4. **เลือกแหล่งขนส่ง** — ออโต / cloud / LAN จาก popup และ Options; companion บนเครื่องเป็นทางเลือก  
 
 **ไม่ใช่** ใบแจ้งหนี้ทางการของ กฟน. และ **ยังไม่รวม** ส่วนลดตามนโยบายรัฐ (ตามหมายเหตุบนเว็บ กฟน.)
 
@@ -36,11 +37,13 @@
 3. ตั้งรอบบิลด้วย template แล้วแก้วันเวลาเป็นรายรอบได้
 4. เมื่อถึงเวลาสิ้นรอบ (หรือเปิดเครื่องทีหลัง) ระบบดึงหน่วย → รวม → คำนวณ → บันทึกผล
 5. เปิดดูรอบก่อนหลัง และ Export PDF จากรอบนั้นได้ (พิมพ์/บันทึกเป็น PDF ผ่านเบราว์เซอร์)
-6. ดูสถานะอุปกรณ์แบบมอนิเตอร์ใน popup (**อุปกรณ์ | บิล | Monitor**) และเห็น **สรุปรอบบิลปัจจุบัน** + ทางลัดไปประวัติ/PDF; ตั้งค่าบิลเต็มอยู่ใน Options
-7. ควบคุมสวิตช์ (รวมหลายช่อง) และดูค่ามิเตอร์สดจากแดชบอร์ด — การอัปเดตวัดค่าจาก WS ใช้ `d_seq` กันซ้ำ: **ค่าเดิมไม่รีเฟรชการ์ด**
-8. เปิดแท็บ **Monitor** ใน popup เพื่อดูทราฟฟิก WebSocket ดิบ (เข้า/ออก) สำหรับดีบัก — **โชว์ทุกเฟรม**; ไฮไลต์แถวที่ `d_seq` ซ้ำ
+6. ดูสถานะอุปกรณ์แบบมอนิเตอร์ใน popup (**อุปกรณ์ | บิล | Monitor**) และเห็น **สรุปรอบบิลปัจจุบัน** + ทางลัดไปประวัติ/PDF; ตั้งค่าบิลเต็มอยู่ใน Options — แท็บ Monitor **ซ่อนเมื่อโหมด LAN**
+7. ควบคุมสวิตช์ (รวมหลายช่อง) และดูค่ามิเตอร์สดจากแดชบอร์ด — cloud: อัปเดตจาก WS ใช้ `d_seq` กันซ้ำ (**ค่าเดิมไม่รีเฟรชการ์ด**); LAN: จาก snapshot agent
+8. เปิดแท็บ **Monitor** ใน popup เพื่อดูทราฟฟิก WebSocket ดิบ (เข้า/ออก) สำหรับดีบัก — **โชว์ทุกเฟรม**; ไฮไลต์แถวที่ `d_seq` ซ้ำ (โหมด cloud / ออโต)
 9. ใน Options แท็บพลังงาน: ดึงประวัติหน่วยรายชั่วโมง/รายวัน → ตาราง สถิติ กราฟ (เส้น/แท่ง/พาย) และแผนที่ความร้อน; นำเข้าไฟล์ export จาก eWeLink ได้
-10. ดูสรุปสิ่งที่มีในรุ่นปัจจุบันที่แท็บ **เกี่ยวกับ**
+10. ดูสรุปสิ่งที่มีในแต่ละรุ่นที่แท็บ **เกี่ยวกับ**
+11. เลือกโหมด **ออโต / cloud / LAN** จาก popup และ Options → **LAN**; รัน companion ถ้าจะใช้ LAN (token ร่วมกับ agent)
+12. ใช้รายการอุปกรณ์จากแคชเมื่อโหมด LAN / ออโตออฟไลน์ — **ครั้งแรกต้องเคยซิงค์ cloud หรือวาง devicekey มือ**
 
 ## 4. มติผลิตภัณฑ์ที่ล็อกแล้ว
 
@@ -51,11 +54,16 @@
 | รอบบิล | Template เริ่มต้น: วัน **19** เวลา **15:40** → วัน **19** เดือนถัดไป เวลา **15:30** (Asia/Bangkok) และ **แก้ได้รายรอบ** |
 | ประวัติรอบ | ดูรอบก่อนหน้าได้ + **ออก PDF จากรอบนั้นได้** |
 | ค่า Ft | พยายามดึงจาก กฟน. อัตโนมัติเป็นหลัก; ถ้าพังให้วาง/แก้มือได้ จนดึงอัตโนมัติกลับมาใช้ได้; แสดงตามประเภทที่เลือก + เดือนที่อ้างอิง |
-| Runtime ระยะแรก | Chrome extension — ถ้าเครื่องปิด/เน็ตหลุด จะ **ทำต่อเมื่อพร้อม** |
+| Runtime ระยะแรก | Chrome extension — ถ้าเครื่องปิด/เน็ตหลุด บิลจะ **ทำต่อเมื่อพร้อม**; สถานะ/สวิตช์บน LAN ใช้ได้ถ้า agent + แคชพร้อม |
 | Runtime ระยะถัดไป | เผื่อต่อเป็นบริการค้างเครื่องได้ โดยไม่เปลี่ยนกติคาบิล |
 | TOU / On–Off Peak | **นอกขอบเขต** |
-| WS Monitor | แสดงเฟรมบน shared realtime socket ใน popup; **ไม่** persist หลังปิด popup; **ไม่** จับ one-shot WS ของ billing ใน v1.0.0; **ไม่** กรองเฟรมออก — ไฮไลต์ inbound ที่ `d_seq` ซ้ำกับครั้งก่อนของ device |
-| `d_seq` (สถานะอุปกรณ์) | บนแท็บ **อุปกรณ์**: ถ้า top-level `d_seq` เท่ากับครั้งก่อนของ device → **ไม่อัปเดต** cache/การ์ด; เฟรมไม่มี `d_seq` ยังอัปเดตได้ตามปกติ |
+| โหมดขนส่ง (1.1.0) | **ออโต / cloud / LAN** — Options + popup ค่าเดียวกัน; ค่าเริ่มต้น **ออโต**; cloud = พฤติกรรม 1.0.x |
+| Companion | **ทางเลือก** — Python agent bind `127.0.0.1:18721` + shared token; **ไม่** login eWeLink; พอร์ตคงที่ |
+| สวิตช์ / มิเตอร์ LAN | โหมด `auto`/`lan` เมื่อ snapshot สด; โหมด `lan` **ไม่**ฟอล์แบค cloud ถ้า agent ล่ม |
+| บิล / ประวัติชั่วโมง | **cloud เท่านั้น** (`getHoursKwh`) — ไม่ดึงผ่าน LAN |
+| devicekey | เก็บในเครื่อง (แคช + manualKeys + agent) เพื่อถอดรหัส LAN — **ไม่ส่งไปเซิร์ฟเวอร์ของเรา** (ไม่มี) |
+| WS Monitor | แสดงเฟรมบน shared realtime socket ใน popup; **ไม่** persist หลังปิด popup; **ไม่** จับ one-shot WS ของ billing; **ไม่** กรองเฟรมออก — ไฮไลต์ inbound ที่ `d_seq` ซ้ำ; **ซ่อนในโหมด LAN** |
+| `d_seq` (สถานะอุปกรณ์) | บนแท็บ **อุปกรณ์** โหมด cloud: ถ้า top-level `d_seq` เท่ากับครั้งก่อนของ device → **ไม่อัปเดต** cache/การ์ด; เฟรมไม่มี `d_seq` ยังอัปเดตได้ตามปกติ |
 
 ## 5. รอบบิลทำงานอย่างไร
 
@@ -134,14 +142,17 @@ VAT 7%      = (ค่าฐาน + Ft) × 0.07
 ## 8. การไหลของระบบ (ภาพรวม)
 
 ```text
-บัญชี eWeLink
-    ├─ WebSocket เรียลไทม์ → แดชบอร์ดอุปกรณ์ / แท็บ Monitor
-    ├─ getHoursKwh (+ import) ในช่วง [start, end) → รวม kWh → บิล กฟน. → PDF / ประวัติรอบ
-    └─ getHoursKwh / import → ประวัติพลังงาน (ตาราง · กราฟ · heatmap)
+บัญชี eWeLink (cloud)
+    ├─ WebSocket เรียลไทม์ → แดชบอร์ด / แท็บ Monitor          (โหมด cloud / ออโต)
+    ├─ getHoursKwh (+ import) → บิล กฟน. / ประวัติพลังงาน      (cloud เท่านั้น)
+    └─ แคชรายการ + devicekey → ใช้ตอน LAN / ออฟไลน์
+
+companion/agent.py (ทางเลือก, 127.0.0.1:18721)
+    └─ mDNS + zeroconf HTTP → snapshot มิเตอร์ / สั่งสวิตช์     (โหมด LAN / ออโตเมื่อสด)
 ```
 
 งานพื้นหลังอยู่ใน Chrome service worker (`alarms` + catch-up เมื่อเปิดเครื่อง)  
-เก็บ profile / รอบ / รายงาน / แคช Ft ใน `chrome.storage.local`  
+เก็บ profile / รอบ / รายงาน / แคช Ft / ตั้งค่า LAN ใน `chrome.storage.local`  
 PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) — ไม่ใช้ PDF library ภายนอก
 
 ## 9. สิ่งที่อยู่นอกขอบเขต (ตอนนี้)
@@ -152,6 +163,8 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 - การสั่งเปิด–ปิดโหลดผ่าน dry contact ของ POWCT
 - การรับประกันว่าตัวเลขตรงกับใบ กฟน. 100% ในทุกกรณี Demand 15 นาที
 - Persist / export ไฟล์จากแท็บ WS Monitor; จับ one-shot billing WebSocket ใน Monitor
+- โคลน SonoffLAN เต็ม (RF / TH climate / DIY-only / หลายบ้าน)
+- บิลหรือประวัติชั่วโมงผ่าน LAN
 
 ## 10. ความเสี่ยงที่ผู้ใช้ต้องรู้
 
@@ -160,8 +173,11 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | ประวัติชั่วโมงจากอุปกรณ์ ~31 วัน (`getHoursKwh`) | รอบ/ช่วงเก่ากว่านี้ต้องพึ่งไฟล์ import หรือ PDF snapshot เก่า |
 | Rate limit ของ eWeLink API | ดึงหลายเครื่องเว้นจังหวะ ~400ms ต่อเครื่อง อาจช้าหรือต้อง retry |
 | Demand จริงของ กฟน. เป็นช่วง 15 นาที | ค่าจาก POWCT อาจเป็นค่าประมาณ ต้องเขียนใน PDF |
-| Extension รันเมื่อมี Chrome | ถ้าเครื่องปิดนาน งานจะรอจนเปิดและมีเน็ต |
+| Extension รันเมื่อมี Chrome | ถ้าเครื่องปิดนาน งานบิลจะรอจนเปิดและมีเน็ต |
 | แท็บ Monitor ไม่เก็บ log | ปิด popup แล้วรายการเฟรมหาย |
+| โหมด LAN ต้องเปิด agent + token ตรงกัน | agent ล่มแล้วโหมด `lan` ไม่ฟอล์แบค cloud — โชว์ error |
+| แคชรายการ/คีย์หลังซิงค์ cloud | เครื่องใหม่ / ยังไม่เคย Login cloud → ต้องวาง devicekey มือหรือออนไลน์ครั้งแรก |
+| Chrome Web Store ยัง 1.0.x | ผู้ใช้ Store ยังไม่มี LAN จนกว่าจะ publish 1.1.0 |
 
 ## 11. ความสำเร็จของผลิตภัณฑ์ (Definition of Done — v1.0.0)
 
@@ -177,6 +193,20 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 8. ดูประวัติพลังงานและแท็บเกี่ยวกับรุ่นปัจจุบันได้
 9. เปิดแท็บ Monitor แล้วเห็นเฟรม WebSocket ของ session ปัจจุบัน (รวมแถวที่ไฮไลต์เมื่อ `d_seq` ซ้ำ)
 
+## 11.1 ความสำเร็จของผลิตภัณฑ์ (Definition of Done — v1.1.0)
+
+โค้ดใน repo ครบโจทย์ 1.1.0 เมื่อผู้ใช้ (Load unpacked) สามารถ:
+
+1. เลือกโหมด **ออโต / cloud / LAN** จาก popup และ Options ค่าเดียวกัน
+2. โหมด **cloud** — แดชบอร์ด/สวิตช์/Monitor เหมือน 1.0.x โดยไม่ต้องรัน agent
+3. โหมด **LAN** — ดูมิเตอร์และสั่งสวิตช์บน Wi‑Fi บ้านเมื่อ agent เปิด; agent ปิดแล้วไม่ดึง cloud เงียบ ๆ
+4. โหมด **ออโต** — ใช้ LAN เมื่อ snapshot สด ไม่ถึงแล้วใช้ cloud
+5. ใช้แคชรายการอุปกรณ์เมื่อออฟไลน์ (หลังเคยซิงค์ cloud หรือวางคีย์มือ)
+6. บิลและประวัติชั่วโมงยังทำงานผ่าน cloud
+7. แท็บเกี่ยวกับมี notes รุ่น 1.1.0
+
+**ยังไม่** นับว่า ship จนกว่าจะ QA บน Wi‑Fi บ้าน + publish Store
+
 ## 12. อ้างอิง
 
 - อุปกรณ์: [SONOFF POW Ring Smart Power Meter (POWCT)](https://sonoff.tech/products/sonoff-pow-ring-smart-power-meter-powct)
@@ -185,6 +215,7 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 - ธีม UI ปัจจุบัน: ดู `design.md` และ `design-system/ewelink-monitor/MASTER.md`
 - WS Monitor: [`docs/superpowers/specs/2026-08-06-ws-traffic-monitor-design.md`](docs/superpowers/specs/2026-08-06-ws-traffic-monitor-design.md)
 - แท็บเกี่ยวกับ: [`docs/superpowers/specs/2026-08-05-options-about-tab-design.md`](docs/superpowers/specs/2026-08-05-options-about-tab-design.md)
+- LAN / companion (1.1.0): [`docs/superpowers/specs/2026-08-13-v1.1.0-powct-lan-design.md`](docs/superpowers/specs/2026-08-13-v1.1.0-powct-lan-design.md) · [`companion/README.md`](companion/README.md)
 
 ## 13. สถานะการ ship (v1.0.0)
 
@@ -199,6 +230,19 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | พลังงาน | `getHoursKwh` + กราฟ/heatmap + import | ✅ |
 | เกี่ยวกับ | Highlights รุ่น 1.0.0 ใน Options | ✅ |
 
+### 13.1 v1.1.0 (implemented รอ publish)
+
+| ส่วน | เนื้อหา | สถานะ |
+|------|---------|--------|
+| โหมดขนส่ง | ออโต / cloud / LAN — popup + Options | ✅ ในโค้ด |
+| Companion | Python agent `127.0.0.1:18721` + token | ✅ ในโค้ด |
+| มิเตอร์ / สวิตช์ LAN | snapshot + `lanCommand`; ข้าม WS ในโหมด LAN | ✅ ในโค้ด |
+| แคชออฟไลน์ | รายการ + devicekey หลังซิงค์ cloud | ✅ ในโค้ด |
+| บิล / ประวัติชั่วโมง | ไม่เปลี่ยน — cloud | ✅ |
+| เกี่ยวกับ | notes 1.1.0 | ✅ ในโค้ด |
+| Chrome Web Store | ยัง **1.0.x** | ⏳ รอ QA + publish |
+
+แผน LAN: [`docs/superpowers/plans/2026-08-13-v1.1.0-powct-lan.md`](docs/superpowers/plans/2026-08-13-v1.1.0-powct-lan.md)  
 แผน implement บิลเดิม: [`docs/superpowers/plans/2026-07-27-mea-billing-implementation.md`](docs/superpowers/plans/2026-07-27-mea-billing-implementation.md)
 
 | Phase | เนื้อหา | สถานะ |
@@ -227,14 +271,17 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | `src/utils/ewelinkRealtime.ts`, `ewelinkWsTraffic.ts` | WS เรียลไทม์ร่วม + ring buffer / `findDuplicateDSeqEntryIds` สำหรับ Monitor |
 | `src/utils/deviceStatusCache.ts`, `ewelinkRealtimeParse.ts` | Seed/patch สถานะ; อ่าน `d_seq` และข้ามอัปเดตซ้ำบนแท็บอุปกรณ์ |
 | `src/pages/options/releaseNotes.ts`, `AboutPanel.tsx` | สรุปรุ่นในแท็บเกี่ยวกับ |
+| `src/utils/lanTransport.ts`, `useLanTransport.ts` | โหมด / แคช / client ไป agent |
+| `src/pages/options/LanPanel.tsx` | แท็บ Options → LAN |
+| `companion/agent.py`, `ewelink_lan.py` | mDNS + AES + HTTP localhost |
 
 **ทดสอบ:** Vitest สำหรับ domain และ component tests บางส่วน (`npm test`)  
 **คุณภาพก่อนปิดงาน:** lint → build → test → review squad (ดู `AGENTS.md`)
 
-## 14. ขั้นถัดไป (หลัง v1.0.0)
+## 14. ขั้นถัดไป (หลัง v1.1.0 ในโค้ด)
 
-1. **Manual QA** — ทดสอบกับบัญชี eWeLink + POWCT / สวิตช์จริง
-2. **เทียบยอด** — ตรวจค่าประมาณการกับหน้าคำนวณ กฟน. สำหรับประเภทที่ใช้บ่อย
-3. **Chrome Web Store** — ตาม listing ที่ publish แล้ว; ดูแล Redirect URI (Store vs ทีม zip — ดู `README.md`)
+1. **Manual QA บน Wi‑Fi บ้าน** — cloud โดยไม่เปิด agent; ออโต + agent (POWCT แท็ก LAN, W/V/A, สวิตช์); โหมด LAN + airplane (Wi‑Fi เปิด); ปิด agent แล้วโหมด LAN ต้อง error ไม่ดึง cloud; แท็บบิลยังต้องมีเน็ต
+2. **Publish 1.1.0** — Chrome Web Store + อัปเดต listing / privacy ที่ Store (เอกสารใน repo อัปเดตแล้ว)
+3. **เทียบยอด** — ตรวจค่าประมาณการกับหน้าคำนวณ กฟน. สำหรับประเภทที่ใช้บ่อย
 4. **Polish** — ข้อความ error, loading, รอบ `failed` / อุปกรณ์ไม่รองรับมิเตอร์
-5. **ระยะถัดไป (นอก v1.0.0):** always-on server, TOU, ส่วนลดนโยบายรัฐ, Monitor เก็บ/export — ตาม §9 (ไฮไลต์ `d_seq` ซ้ำทำแล้วใน Monitor)
+5. **ระยะถัดไป (นอก 1.1.0):** always-on server, TOU, ส่วนลดนโยบายรัฐ, Monitor เก็บ/export — ตาม §9

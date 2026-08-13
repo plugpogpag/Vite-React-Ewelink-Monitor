@@ -22,8 +22,10 @@ import { useFamiliesQuery } from '@/hooks/useAuthQuery';
 import { useDevicesQuery } from '@/hooks/useDevicesQuery';
 import { useDeviceStatusesFromDevices } from '@/hooks/useDeviceStatusesFromDevices';
 import { useDeviceRealtimeSync } from '@/hooks/useDeviceRealtimeSync';
+import { useLanTransport } from '@/hooks/useLanTransport';
 import { logout } from '@/utils/api';
 import { classifyDevice } from '@/utils/deviceKind';
+import { pickDeviceSource } from '@/utils/lanTransport';
 import { tokens } from '@/theme/theme';
 import WsMonitorPanel from '@/pages/popup/WsMonitorPanel';
 
@@ -44,6 +46,8 @@ function BillingTabFallback() {
 export default function DashboardView() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<PopupTab>('devices');
+  const { settings, snapshots, agentOk, setMode } = useLanTransport(tab !== 'billing');
+  const mode = settings?.mode ?? 'auto';
   const { data: families = [], isLoading: familiesLoading } = useFamiliesQuery(true);
   const [familyId, setFamilyId] = useState<string | undefined>();
 
@@ -66,8 +70,13 @@ export default function DashboardView() {
 
   const onlineCount = devices.filter((d) => {
     const id = d.itemData.deviceid;
-    const status = statusMap[id];
-    return (status?.online ?? d.itemData.online) === true;
+    const snapshot = snapshots[id];
+    const source = pickDeviceSource(mode, snapshot);
+    const online =
+      source === 'lan'
+        ? Boolean(snapshot?.online)
+        : (statusMap[id]?.online ?? d.itemData.online);
+    return online === true;
   }).length;
 
   const handleLogout = async () => {
@@ -79,8 +88,9 @@ export default function DashboardView() {
     void refetchDevices();
   };
 
-  const listLoading = familiesLoading || devicesLoading;
+  const listLoading = mode === 'lan' ? devicesLoading : familiesLoading || devicesLoading;
   const listFetching = devicesFetching;
+  const viewTab: PopupTab = mode === 'lan' && tab === 'monitor' ? 'devices' : tab;
 
   const wsUserApikey = useMemo(() => {
     for (const d of devices) {
@@ -90,9 +100,10 @@ export default function DashboardView() {
   }, [devices]);
 
   useDeviceRealtimeSync(
-    (tab === 'devices' || tab === 'monitor') &&
+    (viewTab === 'devices' || viewTab === 'monitor') &&
       !devicesLoading &&
-      Boolean(wsUserApikey),
+      Boolean(wsUserApikey) &&
+      mode !== 'lan',
     wsUserApikey,
   );
 
@@ -129,20 +140,34 @@ export default function DashboardView() {
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <Segmented
           block
-          value={tab}
+          value={viewTab}
           onChange={(v) => setTab(v as PopupTab)}
           options={[
             { label: 'อุปกรณ์', value: 'devices' },
             { label: 'บิล', value: 'billing' },
-            { label: 'Monitor', value: 'monitor' },
+            ...(mode === 'lan' ? [] : [{ label: 'Monitor', value: 'monitor' as const }]),
           ]}
         />
 
-        {tab === 'billing' ? (
+        {viewTab === 'devices' ? (
+          <Segmented
+            block
+            size="small"
+            value={mode}
+            onChange={(v) => void setMode(v as 'auto' | 'cloud' | 'lan')}
+            options={[
+              { label: 'ออโต', value: 'auto' },
+              { label: 'cloud', value: 'cloud' },
+              { label: 'LAN', value: 'lan' },
+            ]}
+          />
+        ) : null}
+
+        {viewTab === 'billing' ? (
           <Suspense fallback={<BillingTabFallback />}>
             <BillingPopupSummary />
           </Suspense>
-        ) : tab === 'monitor' ? (
+        ) : viewTab === 'monitor' ? (
           !wsUserApikey ? (
             listLoading ? (
               <div style={{ textAlign: 'center', padding: 24 }}>
@@ -220,11 +245,26 @@ export default function DashboardView() {
               />
             ) : null}
 
+            {mode === 'lan' && !agentOk ? (
+              <Alert
+                type="error"
+                showIcon
+                style={{ fontSize: 12 }}
+                message="เปิด LAN agent ก่อน (Options → LAN)"
+              />
+            ) : null}
+
             <Alert
               type="info"
               showIcon
               style={{ fontSize: 12 }}
-              message="สถานะเริ่มต้นจากรายการอุปกรณ์ · อัปเดตสดผ่าน WebSocket"
+              message={
+                mode === 'cloud'
+                  ? 'สถานะเริ่มต้นจากรายการอุปกรณ์ · อัปเดตสดผ่าน WebSocket'
+                  : mode === 'lan'
+                    ? 'สถานะจาก LAN agent'
+                    : 'สถานะจาก LAN agent (ถ้าไม่สดจะ fallback เป็น cloud/WS)'
+              }
             />
 
             {listLoading ? (
@@ -242,15 +282,26 @@ export default function DashboardView() {
                 const id = device.itemData.deviceid;
                 const kind = classifyDevice(device.itemData);
                 const isMeter = kind === 'meter';
+                const snapshot = snapshots[id];
+                const source = pickDeviceSource(mode, snapshot);
+                const status =
+                  source === 'lan'
+                    ? snapshot
+                      ? { params: snapshot.params, online: snapshot.online }
+                      : { params: device.itemData.params ?? {}, online: false }
+                    : statusMap[id];
+                const dataUpdatedAt =
+                  isMeter && source === 'lan' && snapshot ? snapshot.updatedAt : statusesUpdatedAt;
                 return (
                   <Col key={id} span={24}>
                     <DeviceCard
                       device={device}
                       statusDeviceIds={statusDeviceIds}
-                      status={statusMap[id]}
+                      status={status}
+                      source={source}
                       statusLoading={false}
                       statusFetching={false}
-                      dataUpdatedAt={isMeter ? statusesUpdatedAt : 0}
+                      dataUpdatedAt={isMeter ? dataUpdatedAt : 0}
                     />
                   </Col>
                 );

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { Card, Space, Switch, Tag, Typography, message } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { EwelinkDevice, EwelinkDeviceStatus } from '@/utils/api';
@@ -10,6 +10,7 @@ import {
 } from '@/utils/deviceStatusCache';
 import { useDeviceStatusSlice } from '@/hooks/useDeviceStatusSlice';
 import { sendEwelinkDeviceUpdate } from '@/utils/ewelinkRealtime';
+import { getLanSettings, lanCommand, type DeviceSource } from '@/utils/lanTransport';
 import { tokens } from '@/theme/theme';
 
 const { Text } = Typography;
@@ -18,23 +19,36 @@ type Props = {
   device: EwelinkDevice;
   statusDeviceIds: string[];
   status?: EwelinkDeviceStatus | null;
+  source?: DeviceSource;
 };
 
-function SwitchDeviceCard({ device, statusDeviceIds, status: statusProp }: Props) {
+function SwitchDeviceCard({ device, statusDeviceIds, status: statusProp, source }: Props) {
   const queryClient = useQueryClient();
-  const liveStatus = useDeviceStatusSlice(statusDeviceIds, device.itemData.deviceid);
+  const liveStatus = useDeviceStatusSlice(
+    source === 'lan' ? [] : statusDeviceIds,
+    device.itemData.deviceid,
+  );
   const status = liveStatus ?? statusProp;
   const { itemData } = device;
   const params = resolveSwitchControlParams(status?.params, itemData.params);
   const isOnline = status?.online ?? itemData.online;
   const switchOn = readSwitchOn(params);
+  const [lanOptimistic, setLanOptimistic] = useState<{
+    next: boolean;
+    base: boolean | null;
+  } | null>(null);
 
   const toggleMutation = useMutation({
     mutationFn: async (nextOn: boolean) => {
-      const deviceApikey = itemData.apikey;
-      if (!deviceApikey) {
-        throw new Error('ไม่พบ apikey ของอุปกรณ์');
+      if (source === 'lan') {
+        const nextParams = buildSwitchParams(params, nextOn);
+        const command = Array.isArray(params.switches) ? 'switches' : 'switch';
+        await lanCommand(await getLanSettings(), itemData.deviceid, command, nextParams);
+        return nextOn;
       }
+
+      const deviceApikey = itemData.apikey;
+      if (!deviceApikey) throw new Error('ไม่พบ apikey ของอุปกรณ์');
       await sendEwelinkDeviceUpdate({
         deviceId: itemData.deviceid,
         deviceApikey,
@@ -43,12 +57,14 @@ function SwitchDeviceCard({ device, statusDeviceIds, status: statusProp }: Props
       return nextOn;
     },
     onMutate: (nextOn) => {
+      if (source === 'lan') setLanOptimistic({ next: nextOn, base: switchOn });
       patchSwitchInStatusCaches(queryClient, itemData.deviceid, params, nextOn);
     },
     onSuccess: () => {
       clearRecentSwitchToggle(itemData.deviceid);
     },
     onError: (err, nextOn) => {
+      if (source === 'lan') setLanOptimistic(null);
       clearRecentSwitchToggle(itemData.deviceid);
       // Revert UI without re-arming the toggle guard (so a late-success WS can apply).
       patchDeviceInStatusCaches(queryClient, itemData.deviceid, (row) => ({
@@ -75,6 +91,15 @@ function SwitchDeviceCard({ device, statusDeviceIds, status: statusProp }: Props
             <Tag color="gold" style={{ margin: 0 }}>
               สวิตช์
             </Tag>
+            {source === 'lan' ? (
+              <Tag color="geekblue" style={{ margin: 0 }}>
+                LAN
+              </Tag>
+            ) : source === 'cloud' ? (
+              <Tag color="default" style={{ margin: 0, opacity: 0.75 }}>
+                cloud
+              </Tag>
+            ) : null}
             <Tag
               color={isOnline ? 'success' : 'default'}
               style={isOnline ? { borderColor: tokens.brand.success } : undefined}
@@ -88,7 +113,13 @@ function SwitchDeviceCard({ device, statusDeviceIds, status: statusProp }: Props
         </div>
         <Space direction="vertical" size={4} align="end">
           <Switch
-            checked={switchOn ?? false}
+            checked={
+              (source === 'lan' && lanOptimistic && switchOn === lanOptimistic.base
+                ? lanOptimistic.next
+                : toggleMutation.isPending
+                  ? toggleMutation.variables
+                  : switchOn) ?? false
+            }
             loading={toggleMutation.isPending}
             disabled={!isOnline || switchOn === null}
             checkedChildren="เปิด"
