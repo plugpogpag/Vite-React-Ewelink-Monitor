@@ -32,6 +32,10 @@ export type EwelinkDevice = {
     brandName: string;
     productModel: string;
     apikey?: string;
+    devicekey?: string;
+    extra?: {
+      uiid?: number;
+    };
     params?: Record<string, unknown>;
   };
 };

@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import { Card, Descriptions, Spin, Tag, Typography } from 'antd';
 import type { EwelinkDevice, EwelinkDeviceStatus } from '@/utils/api';
 import { buildMeterDisplayRows } from '@/utils/meterDisplay';
+import type { DeviceSource } from '@/utils/lanTransport';
 import dayjs from '@/theme/dayjs';
 import { tokens } from '@/theme/theme';
 
@@ -10,6 +11,7 @@ const { Text } = Typography;
 type Props = {
   device: EwelinkDevice;
   status?: EwelinkDeviceStatus | null;
+  source?: DeviceSource;
   statusLoading?: boolean;
   statusFetching?: boolean;
   dataUpdatedAt?: number;
@@ -18,6 +20,7 @@ type Props = {
 function MeterDeviceCard({
   device,
   status,
+  source,
   statusLoading = false,
   statusFetching = false,
   dataUpdatedAt = 0,
@@ -35,6 +38,15 @@ function MeterDeviceCard({
           <Tag color="blue" style={{ margin: 0 }}>
             มิเตอร์
           </Tag>
+          {source === 'lan' ? (
+            <Tag color="geekblue" style={{ margin: 0 }}>
+              LAN
+            </Tag>
+          ) : source === 'cloud' ? (
+            <Tag color="default" style={{ margin: 0, opacity: 0.75 }}>
+              cloud
+            </Tag>
+          ) : null}
           <Tag
             color={isOnline ? 'success' : 'default'}
             style={isOnline ? { borderColor: tokens.brand.success } : undefined}

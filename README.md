@@ -1,7 +1,7 @@
 # eWeLink Monitor
 
 Chrome extension สำหรับดูสถานะอุปกรณ์ eWeLink (CoolKit v2 API) แบบเรียลไทม์  
-ประมาณการค่าไฟรอบมิเตอร์ตามอัตรา กฟน. (ไม่รวม TOU) และดูประวัติพลังงาน — เวอร์ชัน **1.0.0**
+ประมาณการค่าไฟรอบมิเตอร์ตามอัตรา กฟน. (ไม่รวม TOU) และดูประวัติพลังงาน — เวอร์ชัน **1.1.0** (โค้ดใน repo; Chrome Web Store ยัง **1.0.x**)
 
 โครงสร้างตามต้นแบบ [Vite-React-Time-Sheet-IOT-Team-Extension](../Vite-React-Time-Sheet-IOT-Team-Extension) + theme **MegaMan.EXE**
 
@@ -11,9 +11,9 @@ Chrome extension สำหรับดูสถานะอุปกรณ์ eW
 
 | พื้นที่ | สิ่งที่ทำได้ |
 |---------|-------------|
-| **Popup** — อุปกรณ์ \| บิล \| Monitor | สถานะเรียลไทม์ผ่าน WebSocket, ควบคุมสวิตช์, สรุปรอบบิลปัจจุบัน, มอนิเตอร์ทราฟฟิก WS |
-| **Options** — เชื่อมต่อ \| บิล \| พลังงาน \| ประวัติ \| เกี่ยวกับ | App ID/Secret/Region, ตั้งรอบบิล/มิเตอร์/Ft, ประวัติหน่วย + กราฟ/heatmap, ประวัติรอบ + PDF, notes รุ่น |
-| **Billing** | รวม kWh หลายเครื่องเป็นบิลเดียวตามอัตรา กฟน. non-TOU; catch-up เมื่อเครื่องกลับออนไลน์ |
+| **Popup** — อุปกรณ์ \| บิล \| Monitor | สถานะเรียลไทม์ (cloud WS หรือ LAN), ควบคุมสวิตช์, สรุปรอบบิลปัจจุบัน, มอนิเตอร์ทราฟฟิก WS (ซ่อนเมื่อโหมด LAN) |
+| **Options** — เชื่อมต่อ \| บิล \| พลังงาน \| ประวัติ \| **LAN** \| เกี่ยวกับ | App ID/Secret/Region, ตั้งรอบบิล/มิเตอร์/Ft, ประวัติหน่วย + กราฟ/heatmap, ประวัติรอบ + PDF, token agent, notes รุ่น |
+| **Billing** | รวม kWh หลายเครื่องเป็นบิลเดียวตามอัตรา กฟน. non-TOU; catch-up เมื่อเครื่องกลับออนไลน์ — **ยังใช้ cloud เท่านั้น** |
 
 ### เรียลไทม์กับ `d_seq`
 
@@ -24,6 +24,25 @@ Chrome extension สำหรับดูสถานะอุปกรณ์ eW
 | **แท็บอุปกรณ์** | ถ้า `d_seq` เท่ากับครั้งก่อนของอุปกรณ์นั้น → **ไม่อัปเดต** การ์ด (กันค่าซ้ำกระพริบ) |
 | **แท็บ Monitor** | โชว์**ทุก**เฟรมอยู่แล้ว; แถวที่ `d_seq` ซ้ำจะ**ไฮไลต์** (ป้าย `d_seq ซ้ำ`) เพื่อดีบัก |
 | เฟรมไม่มี `d_seq` | อัปเดตสถานะตามปกติ (เช่น สวิตช์ / online) |
+
+## โหมดขนส่ง (v1.1.0)
+
+เลือกแหล่งได้จาก popup (แท็บอุปกรณ์) และ Options → **LAN** ค่าเดียวกันใน `chrome.storage.local`
+
+| โหมด | พฤติกรรม |
+|------|----------|
+| **ออโต** (ค่าเริ่มต้น) | ใช้ LAN ถ้า snapshot จาก agent สด (< 10 วินาที) ไม่ถึง → cloud |
+| **cloud** | เหมือน 1.0.x — ไม่แตะ agent |
+| **LAN** | สถานะ + สวิตช์ผ่าน agent เท่านั้น; ไม่เรียก cloud; agent ล่ม = error ไม่ฟอล์แบค |
+
+Companion เป็น**ทางเลือก**: Login / แดชบอร์ด cloud / บิล ใช้ได้โดยไม่ต้องติดตั้ง Python  
+ถ้าจะใช้ LAN หรือออโตบนวง Wi‑Fi บ้าน:
+
+1. รัน `companion/agent.py` บนเครื่องเดียวกับ Chrome (พอร์ต `127.0.0.1:18721` เท่านั้น)
+2. วาง token เดียวกับ Options → LAN
+3. เคยซิงค์รายการอุปกรณ์จาก cloud อย่างน้อยครั้งหนึ่ง (หรือวาง `devicekey` มือ)
+
+รายละเอียดคำสั่ง: [`companion/README.md`](companion/README.md) · นโยบาย: [`PRIVACY.md`](PRIVACY.md)
 
 ## Theme
 
@@ -43,6 +62,7 @@ Chrome extension สำหรับดูสถานะอุปกรณ์ eW
 - Node.js >= 18
 - Chrome
 - บัญชี [eWeLink Developer](https://dev.ewelink.cc/) (OAuth 2.0 App — บัญชี Free มักสร้างได้ **แอปเดียว** และใส่ Redirect URI ได้ **ช่องเดียว**)
+- *(ทางเลือก, โหมด LAN)* Python 3 + วง Wi‑Fi เดียวกับอุปกรณ์ — ดู [`companion/README.md`](companion/README.md)
 
 ## ติดตั้ง & พัฒนา
 
@@ -129,10 +149,11 @@ Vite-React-Ewelink-Monitor/
 ├── design.md                  # MegaMan.EXE palette
 ├── product.md                 # นิยามผลิตภัณฑ์
 ├── PRIVACY.md                 # privacy policy
+├── companion/                 # LAN agent (ทางเลือก) — zeroconf + HTTP 127.0.0.1:18721
 ├── src/
 │   ├── pages/
 │   │   ├── popup/             # Dashboard + WS monitor 560×600
-│   │   ├── options/           # เชื่อมต่อ / บิล / พลังงาน / ประวัติ / เกี่ยวกับ
+│   │   ├── options/           # เชื่อมต่อ / บิล / พลังงาน / ประวัติ / LAN / เกี่ยวกับ
 │   │   ├── billing/           # UI ค่าไฟ + ประวัติพลังงาน + พิมพ์ PDF
 │   │   └── background/        # service worker (alarms, OAuth)
 │   ├── billing/               # MEA tariff / FT / aggregate / import
@@ -140,7 +161,7 @@ Vite-React-Ewelink-Monitor/
 │   ├── hooks/                 # TanStack Query + realtime sync
 │   ├── lib/                   # queryClient
 │   ├── theme/                 # Ant Design + MegaMan tokens
-│   └── utils/                 # eWeLink API / WS / storage / d_seq dedupe
+│   └── utils/                 # eWeLink API / WS / LAN transport / storage / d_seq dedupe
 ├── scripts/                   # pack-team-zip.sh
 ├── release/                   # zip แจกทีม (`npm run pack:team`)
 └── dist_chrome/               # load unpacked จากที่นี่
@@ -157,8 +178,8 @@ Vite-React-Ewelink-Monitor/
 
 - Rate limit: **300 calls / 5 นาที** ต่อ IP
 - OAuth quota: **50,000 calls / เดือน** (Free tier)
-- สถานะอุปกรณ์ใน popup อัปเดตสดผ่าน WebSocket (seed จากรายการอุปกรณ์เมื่อเปิด; ข้ามอัปเดตการ์ดเมื่อ `d_seq` ซ้ำ)
-- ปิดรอบบิลใช้ `getHoursKwh` (~31 วันล่าสุด) + ไฟล์ import จาก eWeLink ถ้ามี — ช่วงนอกหน้าต่างสดอาจ `incomplete`
+- สถานะอุปกรณ์ใน popup: โหมด cloud/ออโต อัปเดตสดผ่าน WebSocket (seed จากรายการเมื่อเปิด; ข้ามอัปเดตการ์ดเมื่อ `d_seq` ซ้ำ); โหมด LAN ใช้ snapshot จาก agent
+- ปิดรอบบิลใช้ `getHoursKwh` (~31 วันล่าสุด) + ไฟล์ import จาก eWeLink ถ้ามี — ช่วงนอกหน้าต่างสดอาจ `incomplete` — **บิลไม่ใช้ LAN**
 - ประมาณการบิล **ไม่ใช่** ใบแจ้งหนี้ทางการของ กฟน. และยังไม่รวมส่วนลดตามนโยบายรัฐ / TOU
 
 ## License
