@@ -215,7 +215,14 @@ export default function LanPanel() {
         description={
           <Space direction="vertical" size={4}>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              ต้องรัน <Text code>companion/agent.py</Text> บนเครื่องนี้ และใช้ <Text code>127.0.0.1</Text>
+              ต้องรัน LAN agent บนเครื่องนี้ที่ <Text code>127.0.0.1</Text> — ติดตั้งและวิธีใช้ดูที่{' '}
+              <a
+                href="https://github.com/plugpogpag/ewelink-lan-agent"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                github.com/plugpogpag/ewelink-lan-agent
+              </a>
             </Text>
             <Text copyable style={{ fontSize: 12 }}>
               Base URL: {baseUrl}
@@ -257,7 +264,7 @@ export default function LanPanel() {
             <Form.Item label="พอร์ตของ agent">
               <Text code>{DEFAULT_LAN_PORT}</Text>
               <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
-                ใช้ได้เฉพาะ {DEFAULT_LAN_PORT} (ต้องตรงกับ companion และ manifest)
+                ใช้ได้เฉพาะ {DEFAULT_LAN_PORT} (ต้องตรงกับ agent และ manifest)
               </Text>
             </Form.Item>
 

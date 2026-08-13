@@ -6,7 +6,7 @@ This policy describes how the **eWeLink Monitor** Chrome extension (“the Exten
 
 ## Summary
 
-The Extension runs locally in your browser. It does **not** operate our own backend for storing your account data. Credentials and settings stay in Chrome local storage on your device. Network traffic goes only to the services needed for the Extension’s features (eWeLink / CoolKit APIs, MEA’s public site for Ft rates, and optionally a local companion on `127.0.0.1` for LAN mode).
+The Extension runs locally in your browser. It does **not** operate our own backend for storing your account data. Credentials and settings stay in Chrome local storage on your device. Network traffic goes only to the services needed for the Extension’s features (eWeLink / CoolKit APIs, MEA’s public site for Ft rates, and optionally a local LAN agent on `127.0.0.1` for LAN mode — [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)).
 
 ## Data we handle
 
@@ -34,12 +34,12 @@ Data is used only to provide the Extension’s features:
 
 We do not sell your data. We do not use your data for advertising.
 
-### Optional local companion (LAN mode)
+### Optional local LAN agent
 
-The Extension can optionally communicate with a local Python "companion" agent running on your machine at `http://127.0.0.1:18721` (LAN mode, including `ws://127.0.0.1:18721` for live snapshots). When you enable LAN mode and run the companion:
+The Extension can optionally communicate with a local Python agent ([ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)) running on your machine at `http://127.0.0.1:18721` (LAN mode, including `ws://127.0.0.1:18721` for live snapshots). When you enable LAN mode and run that agent:
 
-- Device snapshots (meter readings, switch state) and switch commands may be routed directly between the Extension and the companion on your local network. These messages stay on your LAN / this machine and are not sent to any external servers.
-- A per-device `devicekey` used to decrypt LAN traffic is stored locally (in `chrome.storage.local` and, where needed, the local companion agent) to enable encrypted communication. This `devicekey` is kept on your device and is not transmitted to our servers (we do not operate any servers).
+- Device snapshots (meter readings, switch state) and switch commands may be routed directly between the Extension and the agent on your local network. These messages stay on your LAN / this machine and are not sent to any external servers.
+- A per-device `devicekey` used to decrypt LAN traffic is stored locally (in `chrome.storage.local` and, where needed, the local LAN agent) to enable encrypted communication. This `devicekey` is kept on your device and is not transmitted to our servers (we do not operate any servers).
 
 ## Third-party services
 
@@ -55,7 +55,7 @@ Those services are governed by their own privacy policies. The Extension does no
 - **storage** — save settings, tokens, and billing data locally  
 - **identity** — eWeLink OAuth via `chrome.identity.launchWebAuthFlow`  
 - **alarms** — schedule billing cycle close and Ft refresh  
-- **Host access** — CoolKit / eWeLink HTTPS+WSS, MEA HTTPS, and optionally `http://127.0.0.1:18721` / `ws://127.0.0.1:18721` for the local LAN companion
+- **Host access** — CoolKit / eWeLink HTTPS+WSS, MEA HTTPS, and optionally `http://127.0.0.1:18721` / `ws://127.0.0.1:18721` for the local LAN agent
 
 ## Your choices
 

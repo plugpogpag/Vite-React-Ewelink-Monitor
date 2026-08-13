@@ -35,14 +35,14 @@ Chrome extension สำหรับดูสถานะอุปกรณ์ eW
 | **cloud** | เหมือน 1.0.x — ไม่แตะ agent |
 | **LAN** | สถานะ + สวิตช์ผ่าน agent เท่านั้น; ไม่เรียก cloud; agent ล่ม = error ไม่ฟอล์แบค |
 
-Companion เป็น**ทางเลือก**: Login / แดชบอร์ด cloud / บิล ใช้ได้โดยไม่ต้องติดตั้ง Python  
+LAN agent เป็น**ทางเลือก** (repo แยก): Login / แดชบอร์ด cloud / บิล ใช้ได้โดยไม่ต้องติดตั้ง Python  
 ถ้าจะใช้ LAN หรือออโตบนวง Wi‑Fi บ้าน:
 
-1. รัน `companion/agent.py` บนเครื่องเดียวกับ Chrome (พอร์ต `127.0.0.1:18721` เท่านั้น)
+1. Clone และรัน agent จาก [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) บนเครื่องเดียวกับ Chrome (พอร์ต `127.0.0.1:18721` เท่านั้น)
 2. วาง token เดียวกับ Options → LAN
 3. เคยซิงค์รายการอุปกรณ์จาก cloud อย่างน้อยครั้งหนึ่ง (หรือวาง `devicekey` มือ)
 
-รายละเอียดคำสั่ง: [`companion/README.md`](companion/README.md) · นโยบาย: [`PRIVACY.md`](PRIVACY.md)
+รายละเอียดคำสั่ง: [ewelink-lan-agent README](https://github.com/plugpogpag/ewelink-lan-agent) · นโยบาย: [`PRIVACY.md`](PRIVACY.md)
 
 ## Theme
 
@@ -62,7 +62,7 @@ Companion เป็น**ทางเลือก**: Login / แดชบอร�
 - Node.js >= 18
 - Chrome
 - บัญชี [eWeLink Developer](https://dev.ewelink.cc/) (OAuth 2.0 App — บัญชี Free มักสร้างได้ **แอปเดียว** และใส่ Redirect URI ได้ **ช่องเดียว**)
-- *(ทางเลือก, โหมด LAN)* Python 3 + วง Wi‑Fi เดียวกับอุปกรณ์ — ดู [`companion/README.md`](companion/README.md)
+- *(ทางเลือก, โหมด LAN)* Python 3 + วง Wi‑Fi เดียวกับอุปกรณ์ — ดู [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)
 
 ## ติดตั้ง & พัฒนา
 
@@ -149,7 +149,6 @@ Vite-React-Ewelink-Monitor/
 ├── design.md                  # MegaMan.EXE palette
 ├── product.md                 # นิยามผลิตภัณฑ์
 ├── PRIVACY.md                 # privacy policy
-├── companion/                 # LAN agent (ทางเลือก) — zeroconf + HTTP/WS 127.0.0.1:18721
 ├── src/
 │   ├── pages/
 │   │   ├── popup/             # Dashboard + WS monitor 560×600

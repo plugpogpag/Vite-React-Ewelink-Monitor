@@ -11,7 +11,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: 'Cloud หรือ LAN',
     highlights: [
       'เลือกแหล่ง ออโต / cloud / LAN ได้จาก popup และ Options',
-      'โหมด LAN: ดูมิเตอร์และสั่งสวิตช์บน Wi‑Fi บ้านได้แม้ไม่มีอินเทอร์เน็ต (ต้องเปิด agent บนเครื่อง; snapshot สดทาง WebSocket)',
+      'โหมด LAN: ดูมิเตอร์และสั่งสวิตช์บน Wi‑Fi บ้านได้แม้ไม่มีอินเทอร์เน็ต (ต้องเปิด ewelink-lan-agent บนเครื่อง; snapshot สดทาง WebSocket)',
       'โหมด cloud: พฤติกรรมเหมือน 1.0.x',
       'บิลและประวัติชั่วโมงยังใช้ cloud',
     ],

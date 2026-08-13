@@ -1,3 +1,0 @@
-cryptography>=42.0.0
-zeroconf>=0.136.0
-pytest>=8.0.0

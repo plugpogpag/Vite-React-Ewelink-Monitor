@@ -9,7 +9,7 @@
 | รูปแบบ | Chrome extension (ระยะแรก) |
 | ผู้ใช้หลัก | เจ้าของบ้าน / ผู้ดูแลวงจรไฟฟ้า ที่ใช้ SONOFF (POWCT และสวิตช์) ร่วมกับบัญชี eWeLink |
 | พื้นที่อัตรา | การไฟฟ้านครหลวง (กฟน.) |
-| สถานะเอกสาร | **v1.1.0 — implemented รอ ship**: cloud / LAN / ออโต + companion ทางเลือก; CWS ยัง **1.0.x** |
+| สถานะเอกสาร | **v1.1.0 — implemented รอ ship**: cloud / LAN / ออโต + LAN agent ทางเลือก ([ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)); CWS ยัง **1.0.x** |
 | เวอร์ชัน | 1.1.0 (โค้ดใน repo) · Store 1.0.x |
 
 ---
@@ -26,7 +26,7 @@
 1. **มอนิเตอร์อุปกรณ์** — สถานะเรียลไทม์ผ่าน cloud WebSocket หรือ LAN (เลือกได้), ควบคุมสวิตช์, ดูค่ามิเตอร์ใน popup  
 2. **ประมาณการค่าไฟฟ้า** ตามรอบเวลาที่กำหนดเอง จากหน่วยจริงของมิเตอร์ แล้วแตกยอดตามประเภทมิเตอร์ กฟน. (ไม่รวม TOU) พร้อมดูย้อนหลังและออก PDF — **ยังใช้ cloud เท่านั้น**  
 3. **ประวัติการใช้ไฟ** — ดูหน่วยรายวัน/รายชั่วโมง กราฟ และแผนที่ความร้อน; นำเข้าไฟล์ประวัติจาก eWeLink ได้  
-4. **เลือกแหล่งขนส่ง** — ออโต / cloud / LAN จาก popup และ Options; companion บนเครื่องเป็นทางเลือก  
+4. **เลือกแหล่งขนส่ง** — ออโต / cloud / LAN จาก popup และ Options; LAN agent บนเครื่องเป็นทางเลือก ([ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent))  
 
 **ไม่ใช่** ใบแจ้งหนี้ทางการของ กฟน. และ **ยังไม่รวม** ส่วนลดตามนโยบายรัฐ (ตามหมายเหตุบนเว็บ กฟน.)
 
@@ -42,7 +42,7 @@
 8. เปิดแท็บ **Monitor** ใน popup เพื่อดูทราฟฟิก WebSocket ดิบ (เข้า/ออก) สำหรับดีบัก — **โชว์ทุกเฟรม**; ไฮไลต์แถวที่ `d_seq` ซ้ำ (โหมด cloud / ออโต)
 9. ใน Options แท็บพลังงาน: ดึงประวัติหน่วยรายชั่วโมง/รายวัน → ตาราง สถิติ กราฟ (เส้น/แท่ง/พาย) และแผนที่ความร้อน; นำเข้าไฟล์ export จาก eWeLink ได้
 10. ดูสรุปสิ่งที่มีในแต่ละรุ่นที่แท็บ **เกี่ยวกับ**
-11. เลือกโหมด **ออโต / cloud / LAN** จาก popup และ Options → **LAN**; รัน companion ถ้าจะใช้ LAN (token ร่วมกับ agent)
+11. เลือกโหมด **ออโต / cloud / LAN** จาก popup และ Options → **LAN**; รัน [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) ถ้าจะใช้ LAN (token ร่วมกับ agent)
 12. ใช้รายการอุปกรณ์จากแคชเมื่อโหมด LAN / ออโตออฟไลน์ — **ครั้งแรกต้องเคยซิงค์ cloud หรือวาง devicekey มือ**
 
 ## 4. มติผลิตภัณฑ์ที่ล็อกแล้ว
@@ -58,7 +58,7 @@
 | Runtime ระยะถัดไป | เผื่อต่อเป็นบริการค้างเครื่องได้ โดยไม่เปลี่ยนกติคาบิล |
 | TOU / On–Off Peak | **นอกขอบเขต** |
 | โหมดขนส่ง (1.1.0) | **ออโต / cloud / LAN** — Options + popup ค่าเดียวกัน; ค่าเริ่มต้น **ออโต**; cloud = พฤติกรรม 1.0.x |
-| Companion | **ทางเลือก** — Python agent bind `127.0.0.1:18721` + shared token; **ไม่** login eWeLink; พอร์ตคงที่ |
+| LAN agent | **ทางเลือก** — repo แยก [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent); bind `127.0.0.1:18721` + shared token; **ไม่** login eWeLink; พอร์ตคงที่; **ไม่** vendor ใน repo นี้ |
 | สวิตช์ / มิเตอร์ LAN | โหมด `auto`/`lan` เมื่อ snapshot สด (WS จาก agent, ฟอล์แบค poll); โหมด `lan` **ไม่**ฟอล์แบค cloud ถ้า agent ล่ม |
 | บิล / ประวัติชั่วโมง | **cloud เท่านั้น** (`getHoursKwh`) — ไม่ดึงผ่าน LAN |
 | devicekey | เก็บในเครื่อง (แคช + manualKeys + agent) เพื่อถอดรหัส LAN — **ไม่ส่งไปเซิร์ฟเวอร์ของเรา** (ไม่มี) |
@@ -147,7 +147,7 @@ VAT 7%      = (ค่าฐาน + Ft) × 0.07
     ├─ getHoursKwh (+ import) → บิล กฟน. / ประวัติพลังงาน      (cloud เท่านั้น)
     └─ แคชรายการ + devicekey → ใช้ตอน LAN / ออฟไลน์
 
-companion/agent.py (ทางเลือก, 127.0.0.1:18721)
+ewelink-lan-agent (ทางเลือก, 127.0.0.1:18721) — https://github.com/plugpogpag/ewelink-lan-agent
     └─ mDNS + zeroconf HTTP → snapshot มิเตอร์ / สั่งสวิตช์     (โหมด LAN / ออโตเมื่อสด)
 ```
 
@@ -215,7 +215,7 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 - ธีม UI ปัจจุบัน: ดู `design.md` และ `design-system/ewelink-monitor/MASTER.md`
 - WS Monitor: [`docs/superpowers/specs/2026-08-06-ws-traffic-monitor-design.md`](docs/superpowers/specs/2026-08-06-ws-traffic-monitor-design.md)
 - แท็บเกี่ยวกับ: [`docs/superpowers/specs/2026-08-05-options-about-tab-design.md`](docs/superpowers/specs/2026-08-05-options-about-tab-design.md)
-- LAN / companion (1.1.0): [`docs/superpowers/specs/2026-08-13-v1.1.0-powct-lan-design.md`](docs/superpowers/specs/2026-08-13-v1.1.0-powct-lan-design.md) · [`companion/README.md`](companion/README.md)
+- LAN (1.1.0): [`docs/superpowers/specs/2026-08-13-v1.1.0-powct-lan-design.md`](docs/superpowers/specs/2026-08-13-v1.1.0-powct-lan-design.md) · [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)
 
 ## 13. สถานะการ ship (v1.0.0)
 
@@ -235,7 +235,7 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | ส่วน | เนื้อหา | สถานะ |
 |------|---------|--------|
 | โหมดขนส่ง | ออโต / cloud / LAN — popup + Options | ✅ ในโค้ด |
-| Companion | Python agent `127.0.0.1:18721` + token | ✅ ในโค้ด |
+| LAN agent | Python agent `127.0.0.1:18721` + token | ✅ [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) (ไม่ vendor ที่นี่) |
 | มิเตอร์ / สวิตช์ LAN | snapshot + `lanCommand`; ข้าม WS ในโหมด LAN | ✅ ในโค้ด |
 | แคชออฟไลน์ | รายการ + devicekey หลังซิงค์ cloud | ✅ ในโค้ด |
 | บิล / ประวัติชั่วโมง | ไม่เปลี่ยน — cloud | ✅ |
@@ -273,7 +273,7 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | `src/pages/options/releaseNotes.ts`, `AboutPanel.tsx` | สรุปรุ่นในแท็บเกี่ยวกับ |
 | `src/utils/lanTransport.ts`, `useLanTransport.ts` | โหมด / แคช / client ไป agent |
 | `src/pages/options/LanPanel.tsx` | แท็บ Options → LAN |
-| `companion/agent.py`, `ewelink_lan.py` | mDNS + AES + HTTP localhost |
+| [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) | mDNS + AES + HTTP localhost (repo แยก) |
 
 **ทดสอบ:** Vitest สำหรับ domain และ component tests บางส่วน (`npm test`)  
 **คุณภาพก่อนปิดงาน:** lint → build → test → review squad (ดู `AGENTS.md`)
