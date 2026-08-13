@@ -162,8 +162,8 @@ Vite-React-Ewelink-Monitor/
 │   ├── lib/                   # queryClient
 │   ├── theme/                 # Ant Design + MegaMan tokens
 │   └── utils/                 # eWeLink API / WS / LAN transport / storage / d_seq dedupe
-├── scripts/                   # pack-team-zip.sh
-├── release/                   # zip แจกทีม (`npm run pack:team`)
+├── scripts/                   # pack-team-zip.sh, pack-store-zip.sh
+├── release/                   # zip ทีม (`npm run pack:team`) + Store (`npm run pack:store`)
 └── dist_chrome/               # load unpacked จากที่นี่
 ```
 

@@ -20,9 +20,10 @@ Not a full [SonoffLAN](https://github.com/AlexxIT/SonoffLAN) clone: no RF, TH cl
 
 ## Install & run
 
+From this repo (eWeLink Monitor):
+
 ```bash
-git clone https://github.com/plugpogpag/ewelink-lan-agent.git
-cd ewelink-lan-agent
+cd companion
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -c "import secrets; open('.token','w').write(secrets.token_urlsafe(24))"
@@ -30,9 +31,9 @@ export EWELINK_LAN_TOKEN=$(cat .token)
 .venv/bin/python agent.py
 ```
 
-Token: env `EWELINK_LAN_TOKEN` **or** file `.token` next to `agent.py`.
+Standalone clone: `git clone https://github.com/plugpogpag/ewelink-lan-agent.git && cd ewelink-lan-agent` then the same venv / token / `agent.py` commands.
 
-If you vendored this folder inside another repo, `cd` into that folder and run the same commands.
+Token: env `EWELINK_LAN_TOKEN` **or** file `.token` next to `agent.py`.
 
 ## Integration (any system)
 

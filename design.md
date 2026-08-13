@@ -1,6 +1,6 @@
 # Design System — eWeLink Monitor (MegaMan.EXE Theme)
 
-เอกสารอ้างอิง UI/UX สำหรับ Chrome extension **eWeLink Monitor** v1.0.0  
+เอกสารอ้างอิง UI/UX สำหรับ Chrome extension **eWeLink Monitor** v1.1.0  
 ธีมสีจาก MegaMan.EXE (Mega Man Battle Network / Rockman.EXE) — ใช้กับ popup, Options, และหน้าพิมพ์ PDF
 
 | รายการ | ค่า |
@@ -9,6 +9,7 @@
 | ความหนาแน่น | Dense / dashboard (spacing 4–24px) |
 | Motion | Micro-interactions 150–300ms; เคารพ `prefers-reduced-motion` |
 | Implementation | `src/theme/theme.ts`, Ant Design 6, Tailwind CSS 4, **decimal.js** (billing) |
+| Transport UI (1.1.0) | Segmented ออโต / cloud / LAN บน popup และ Options → แท็บ LAN (token สีเดิม) |
 
 รายละเอียดผลิตภัณฑ์: [`product.md`](product.md)  
 Index สั้นสำหรับ agent: [`design-system/ewelink-monitor/MASTER.md`](design-system/ewelink-monitor/MASTER.md) (ชี้กลับมาที่เอกสารนี้)
