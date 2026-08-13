@@ -17,6 +17,7 @@ import BillingSettings from '@/pages/billing/BillingSettings';
 import DailyKwhPanel from '@/pages/billing/DailyKwhPanel';
 import EnergyImportPanel from '@/pages/billing/EnergyImportPanel';
 import AboutPanel from '@/pages/options/AboutPanel';
+import LanPanel from '@/pages/options/LanPanel';
 import { getAppConfig, setAppConfig } from '@/utils/storage';
 import type { EwelinkRegion } from '@/utils/ewelink';
 import { getRedirectUri } from '@/utils/ewelink';
@@ -36,6 +37,7 @@ const TAB_ITEMS: { key: OptionsTab; label: string }[] = [
   { key: 'billing', label: 'ตั้งค่าบิล' },
   { key: 'energy', label: 'พลังงาน' },
   { key: 'history', label: 'ประวัติ' },
+  { key: 'lan', label: 'LAN' },
   { key: 'about', label: 'เกี่ยวกับ' },
 ];
 
@@ -176,6 +178,8 @@ export default function Options() {
                 </Space>
               ) : key === 'history' ? (
                 <BillingHistory />
+              ) : key === 'lan' ? (
+                <LanPanel />
               ) : key === 'about' ? (
                 <AboutPanel />
               ) : null,
