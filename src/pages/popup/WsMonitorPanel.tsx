@@ -88,12 +88,25 @@ const EntryView = memo(function EntryView({
   );
 });
 
-export default function WsMonitorPanel() {
-  const { entries, connectionState, clear } = useWsTrafficLog();
+type WsMonitorPanelProps = {
+  source?: 'cloud' | 'lan';
+  connectionState?: WsConnectionState;
+};
+
+export default function WsMonitorPanel({
+  source = 'cloud',
+  connectionState: connectionStateProp,
+}: WsMonitorPanelProps) {
+  const log = useWsTrafficLog();
+  const connectionState = connectionStateProp ?? log.connectionState;
+  const { entries, clear } = log;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
   const [userPinned, setUserPinned] = useState(false);
-  const duplicateIds = useMemo(() => findDuplicateDSeqEntryIds(entries), [entries]);
+  const duplicateIds = useMemo(
+    () => (source === 'lan' ? new Set<string>() : findDuplicateDSeqEntryIds(entries)),
+    [entries, source],
+  );
 
   const onScroll = () => {
     const el = scrollerRef.current;
@@ -123,6 +136,7 @@ export default function WsMonitorPanel() {
       >
         <Text style={{ fontSize: 12 }}>
           <span style={{ color: statusColor(connectionState) }}>●</span>{' '}
+          {source === 'lan' ? 'LAN · ' : ''}
           {statusLabel(connectionState)} · {entries.length} msgs
           {duplicateIds.size > 0 ? ` · ${duplicateIds.size} d_seq ซ้ำ` : ''}
           {userPinned ? ' · paused scroll' : ''}
@@ -151,7 +165,9 @@ export default function WsMonitorPanel() {
       >
         {entries.length === 0 ? (
           <Text style={{ color: '#6a7a88', fontSize: 12 }}>
-            ยังไม่มี message — เปิดแท็บอุปกรณ์หรือรอการเชื่อมต่อ
+            {source === 'lan'
+              ? 'ยังไม่มี message — รอ snapshot จาก LAN agent หรือสั่งสวิตช์'
+              : 'ยังไม่มี message — เปิดแท็บอุปกรณ์หรือรอการเชื่อมต่อ'}
           </Text>
         ) : (
           entries.map((e) => (

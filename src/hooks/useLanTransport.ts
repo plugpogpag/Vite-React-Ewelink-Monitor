@@ -10,7 +10,8 @@ import {
   lanFetchDevices,
   lanPutKeys,
   mergeCachedThingsWithManualKeys,
-  parseLanDevicesMessage,
+  dispatchLanAgentMessage,
+  setLanAgentSocket,
   setLanSettings,
   LAN_CACHE_KEY,
   LAN_SETTINGS_KEY,
@@ -19,6 +20,8 @@ import {
   type LanSettings,
   type TransportMode,
 } from '@/utils/lanTransport';
+import type { WsConnectionState } from '@/utils/ewelinkRealtime';
+import { appendWsTraffic } from '@/utils/ewelinkWsTraffic';
 
 const POLL_MS = 1500;
 const WS_RECONNECT_MS = 2000;
@@ -50,6 +53,7 @@ export function useLanTransport(poll: boolean): {
   settings: LanSettings | undefined;
   snapshots: Record<string, LanDeviceSnapshot>;
   agentOk: boolean;
+  wsState: WsConnectionState;
   setMode: (mode: TransportMode) => Promise<void>;
 } {
   const queryClient = useQueryClient();
@@ -57,6 +61,7 @@ export function useLanTransport(poll: boolean): {
   const [cache, setCache] = useState<CachedThing[]>([]);
   const [snapshots, setSnapshots] = useState<Record<string, LanDeviceSnapshot>>({});
   const [agentOk, setAgentOk] = useState(false);
+  const [wsState, setWsState] = useState<WsConnectionState>('idle');
 
   const putKeysAbortRef = useRef({ aborted: false });
 
@@ -148,7 +153,10 @@ export function useLanTransport(poll: boolean): {
 
   useEffect(() => {
     if (!poll || !settings || settings.mode === 'cloud' || !trimOrEmpty(settings.token)) {
-      void Promise.resolve().then(() => setAgentOk(false));
+      void Promise.resolve().then(() => {
+        setAgentOk(false);
+        setWsState('idle');
+      });
       return;
     }
 
@@ -192,30 +200,40 @@ export function useLanTransport(poll: boolean): {
       } catch (err) {
         console.error(err);
         setAgentOk(false);
+        setWsState('closed');
         return;
       }
 
+      setWsState('connecting');
       const next = new WebSocket(url);
       socket = next;
 
       next.onopen = () => {
+        if (stopped) return;
         wsOpened = true;
         polling = false;
         stopPoll();
-        if (!stopped) setAgentOk(true);
+        setLanAgentSocket(next);
+        setAgentOk(true);
+        setWsState('open');
       };
 
       next.onmessage = (event) => {
         if (stopped || typeof event.data !== 'string') return;
-        const list = parseLanDevicesMessage(event.data);
+        if (settings.mode === 'lan') appendWsTraffic('in', event.data);
+        const list = dispatchLanAgentMessage(event.data);
         if (!list) return;
         setSnapshots(toSnapshots(list));
         setAgentOk(true);
       };
 
       next.onclose = () => {
-        if (socket === next) socket = null;
+        if (socket === next) {
+          socket = null;
+          setLanAgentSocket(null);
+        }
         if (stopped) return;
+        setWsState('closed');
         if (!wsOpened && !polling) {
           startPoll();
           return;
@@ -234,6 +252,7 @@ export function useLanTransport(poll: boolean): {
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (socket) {
         socket.onclose = null;
+        setLanAgentSocket(null);
         socket.close();
       }
     };
@@ -253,6 +272,6 @@ export function useLanTransport(poll: boolean): {
     [invalidateDevices],
   );
 
-  return { settings, snapshots, agentOk, setMode };
+  return { settings, snapshots, agentOk, wsState, setMode };
 }
 

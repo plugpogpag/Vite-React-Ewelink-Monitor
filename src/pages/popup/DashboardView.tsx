@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -26,6 +26,7 @@ import { useLanTransport } from '@/hooks/useLanTransport';
 import { logout } from '@/utils/api';
 import { classifyDevice } from '@/utils/deviceKind';
 import { pickDeviceSource } from '@/utils/lanTransport';
+import { clearWsTraffic } from '@/utils/ewelinkWsTraffic';
 import { tokens } from '@/theme/theme';
 import WsMonitorPanel from '@/pages/popup/WsMonitorPanel';
 
@@ -46,8 +47,9 @@ function BillingTabFallback() {
 export default function DashboardView() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<PopupTab>('devices');
-  const { settings, snapshots, agentOk, setMode } = useLanTransport(tab !== 'billing');
+  const { settings, snapshots, agentOk, wsState, setMode } = useLanTransport(tab !== 'billing');
   const mode = settings?.mode ?? 'auto';
+  const monitorSource = mode === 'lan' ? 'lan' : 'cloud';
   const { data: families = [], isLoading: familiesLoading } = useFamiliesQuery(true);
   const [familyId, setFamilyId] = useState<string | undefined>();
 
@@ -90,7 +92,14 @@ export default function DashboardView() {
 
   const listLoading = mode === 'lan' ? devicesLoading : familiesLoading || devicesLoading;
   const listFetching = devicesFetching;
-  const viewTab: PopupTab = mode === 'lan' && tab === 'monitor' ? 'devices' : tab;
+
+  const prevMonitorSource = useRef<typeof monitorSource | undefined>(undefined);
+  useEffect(() => {
+    if (prevMonitorSource.current != null && prevMonitorSource.current !== monitorSource) {
+      clearWsTraffic();
+    }
+    prevMonitorSource.current = monitorSource;
+  }, [monitorSource]);
 
   const wsUserApikey = useMemo(() => {
     for (const d of devices) {
@@ -100,7 +109,7 @@ export default function DashboardView() {
   }, [devices]);
 
   useDeviceRealtimeSync(
-    (viewTab === 'devices' || viewTab === 'monitor') &&
+    (tab === 'devices' || tab === 'monitor') &&
       !devicesLoading &&
       Boolean(wsUserApikey) &&
       mode !== 'lan',
@@ -140,16 +149,16 @@ export default function DashboardView() {
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <Segmented
           block
-          value={viewTab}
+          value={tab}
           onChange={(v) => setTab(v as PopupTab)}
           options={[
             { label: 'อุปกรณ์', value: 'devices' },
             { label: 'บิล', value: 'billing' },
-            ...(mode === 'lan' ? [] : [{ label: 'Monitor', value: 'monitor' as const }]),
+            { label: 'Monitor', value: 'monitor' },
           ]}
         />
 
-        {viewTab === 'devices' ? (
+        {tab === 'devices' ? (
           <Segmented
             block
             size="small"
@@ -163,12 +172,14 @@ export default function DashboardView() {
           />
         ) : null}
 
-        {viewTab === 'billing' ? (
+        {tab === 'billing' ? (
           <Suspense fallback={<BillingTabFallback />}>
             <BillingPopupSummary />
           </Suspense>
-        ) : viewTab === 'monitor' ? (
-          !wsUserApikey ? (
+        ) : tab === 'monitor' ? (
+          monitorSource === 'lan' ? (
+            <WsMonitorPanel source="lan" connectionState={wsState} />
+          ) : !wsUserApikey ? (
             listLoading ? (
               <div style={{ textAlign: 'center', padding: 24 }}>
                 <Spin tip="รอรายการอุปกรณ์…" />

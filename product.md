@@ -37,9 +37,9 @@
 3. ตั้งรอบบิลด้วย template แล้วแก้วันเวลาเป็นรายรอบได้
 4. เมื่อถึงเวลาสิ้นรอบ (หรือเปิดเครื่องทีหลัง) ระบบดึงหน่วย → รวม → คำนวณ → บันทึกผล
 5. เปิดดูรอบก่อนหลัง และ Export PDF จากรอบนั้นได้ (พิมพ์/บันทึกเป็น PDF ผ่านเบราว์เซอร์)
-6. ดูสถานะอุปกรณ์แบบมอนิเตอร์ใน popup (**อุปกรณ์ | บิล | Monitor**) และเห็น **สรุปรอบบิลปัจจุบัน** + ทางลัดไปประวัติ/PDF; ตั้งค่าบิลเต็มอยู่ใน Options — แท็บ Monitor **ซ่อนเมื่อโหมด LAN**
+6. ดูสถานะอุปกรณ์แบบมอนิเตอร์ใน popup (**อุปกรณ์ | บิล | Monitor**) และเห็น **สรุปรอบบิลปัจจุบัน** + ทางลัดไปประวัติ/PDF; ตั้งค่าบิลเต็มอยู่ใน Options
 7. ควบคุมสวิตช์ (รวมหลายช่อง) และดูค่ามิเตอร์สดจากแดชบอร์ด — cloud: อัปเดตจาก WS ใช้ `d_seq` กันซ้ำ (**ค่าเดิมไม่รีเฟรชการ์ด**); LAN: จาก snapshot agent
-8. เปิดแท็บ **Monitor** ใน popup เพื่อดูทราฟฟิก WebSocket ดิบ (เข้า/ออก) สำหรับดีบัก — **โชว์ทุกเฟรม**; ไฮไลต์แถวที่ `d_seq` ซ้ำ (โหมด cloud / ออโต)
+8. เปิดแท็บ **Monitor** ใน popup เพื่อดูทราฟฟิกดิบ (เข้า/ออก) สำหรับดีบัก — โหมด cloud/ออโต: eWeLink WS + ไฮไลต์ `d_seq` ซ้ำ; โหมด LAN: snapshot + คำสั่งสวิตช์บน agent WS (HTTP `/v1/command` เป็น fallback)
 9. ใน Options แท็บพลังงาน: ดึงประวัติหน่วยรายชั่วโมง/รายวัน → ตาราง สถิติ กราฟ (เส้น/แท่ง/พาย) และแผนที่ความร้อน; นำเข้าไฟล์ export จาก eWeLink ได้
 10. ดูสรุปสิ่งที่มีในแต่ละรุ่นที่แท็บ **เกี่ยวกับ**
 11. เลือกโหมด **ออโต / cloud / LAN** จาก popup และ Options → **LAN**; รัน [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) ถ้าจะใช้ LAN (token ร่วมกับ agent)
@@ -58,11 +58,11 @@
 | Runtime ระยะถัดไป | เผื่อต่อเป็นบริการค้างเครื่องได้ โดยไม่เปลี่ยนกติคาบิล |
 | TOU / On–Off Peak | **นอกขอบเขต** |
 | โหมดขนส่ง (1.1.0) | **ออโต / cloud / LAN** — Options + popup ค่าเดียวกัน; ค่าเริ่มต้น **ออโต**; cloud = พฤติกรรม 1.0.x |
-| LAN agent | **ทางเลือก** — repo แยก [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent); bind `127.0.0.1:18721` + shared token; **ไม่** login eWeLink; พอร์ตคงที่; **ไม่** vendor ใน repo นี้ |
+| LAN agent | **ทางเลือก** — repo แยก [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent); พอร์ต `18721` + shared token; bind `127.0.0.1` หรือ `EWELINK_LAN_BIND` (เช่น Pi); extension ใส่ `agentHost` ได้ (RFC1918 / `*.local`); **ไม่** login eWeLink; **ไม่** vendor ใน repo นี้ |
 | สวิตช์ / มิเตอร์ LAN | โหมด `auto`/`lan` เมื่อ snapshot สด (WS จาก agent, ฟอล์แบค poll); โหมด `lan` **ไม่**ฟอล์แบค cloud ถ้า agent ล่ม |
 | บิล / ประวัติชั่วโมง | **cloud เท่านั้น** (`getHoursKwh`) — ไม่ดึงผ่าน LAN |
 | devicekey | เก็บในเครื่อง (แคช + manualKeys + agent) เพื่อถอดรหัส LAN — **ไม่ส่งไปเซิร์ฟเวอร์ของเรา** (ไม่มี) |
-| WS Monitor | แสดงเฟรมบน shared realtime socket ใน popup; **ไม่** persist หลังปิด popup; **ไม่** จับ one-shot WS ของ billing; **ไม่** กรองเฟรมออก — ไฮไลต์ inbound ที่ `d_seq` ซ้ำ; **ซ่อนในโหมด LAN** |
+| WS Monitor | แสดงเฟรมใน popup; **ไม่** persist หลังปิด popup; **ไม่** จับ one-shot WS ของ billing; โหมด cloud/ออโต: shared eWeLink WS + ไฮไลต์ inbound `d_seq` ซ้ำ; โหมด LAN: agent WS snapshot + คำสั่งสวิตช์ (HTTP `/v1/command` fallback เป็น OUT) |
 | `d_seq` (สถานะอุปกรณ์) | บนแท็บ **อุปกรณ์** โหมด cloud: ถ้า top-level `d_seq` เท่ากับครั้งก่อนของ device → **ไม่อัปเดต** cache/การ์ด; เฟรมไม่มี `d_seq` ยังอัปเดตได้ตามปกติ |
 
 ## 5. รอบบิลทำงานอย่างไร
@@ -147,8 +147,9 @@ VAT 7%      = (ค่าฐาน + Ft) × 0.07
     ├─ getHoursKwh (+ import) → บิล กฟน. / ประวัติพลังงาน      (cloud เท่านั้น)
     └─ แคชรายการ + devicekey → ใช้ตอน LAN / ออฟไลน์
 
-ewelink-lan-agent (ทางเลือก, 127.0.0.1:18721) — https://github.com/plugpogpag/ewelink-lan-agent
-    └─ mDNS + zeroconf HTTP → snapshot มิเตอร์ / สั่งสวิตช์     (โหมด LAN / ออโตเมื่อสด)
+ewelink-lan-agent (ทางเลือก, :18721 บนเครื่องนี้หรือ Pi ในบ้าน) — https://github.com/plugpogpag/ewelink-lan-agent
+    ├─ WS /v1/ws snapshot + คำสั่งสวิตช์ → แดชบอร์ด / Monitor   (โหมด LAN)
+    └─ mDNS + HTTP POST /v1/command → fallback / curl          (โหมด LAN / ออโตเมื่อสด)
 ```
 
 งานพื้นหลังอยู่ใน Chrome service worker (`alarms` + catch-up เมื่อเปิดเครื่อง)  
@@ -199,7 +200,7 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 
 1. เลือกโหมด **ออโต / cloud / LAN** จาก popup และ Options ค่าเดียวกัน
 2. โหมด **cloud** — แดชบอร์ด/สวิตช์/Monitor เหมือน 1.0.x โดยไม่ต้องรัน agent
-3. โหมด **LAN** — ดูมิเตอร์และสั่งสวิตช์บน Wi‑Fi บ้านเมื่อ agent เปิด; agent ปิดแล้วไม่ดึง cloud เงียบ ๆ
+3. โหมด **LAN** — ดูมิเตอร์และสั่งสวิตช์บน Wi‑Fi บ้านเมื่อ agent เปิด; agent ปิดแล้วไม่ดึง cloud เงียบ ๆ; แท็บ Monitor แสดง snapshot + คำสั่งบน agent WS
 4. โหมด **ออโต** — ใช้ LAN เมื่อ snapshot สด ไม่ถึงแล้วใช้ cloud
 5. ใช้แคชรายการอุปกรณ์เมื่อออฟไลน์ (หลังเคยซิงค์ cloud หรือวางคีย์มือ)
 6. บิลและประวัติชั่วโมงยังทำงานผ่าน cloud
@@ -235,8 +236,9 @@ PDF ผ่านหน้าพิมพ์เฉพาะ (`window.print()`) �
 | ส่วน | เนื้อหา | สถานะ |
 |------|---------|--------|
 | โหมดขนส่ง | ออโต / cloud / LAN — popup + Options | ✅ ในโค้ด |
-| LAN agent | Python agent `127.0.0.1:18721` + token | ✅ [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) (ไม่ vendor ที่นี่) |
-| มิเตอร์ / สวิตช์ LAN | snapshot + `lanCommand`; ข้าม WS ในโหมด LAN | ✅ ในโค้ด |
+| LAN agent | Python agent `:18721` + token; remote `agentHost` ได้ | ✅ [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) (ไม่ vendor ที่นี่) |
+| มิเตอร์ / สวิตช์ LAN | snapshot + `lanCommand`; ข้าม cloud WS ในโหมด LAN | ✅ ในโค้ด |
+| LAN Monitor | แท็บ Monitor ในโหมด LAN: agent WS snapshot + คำสั่งสวิตช์บน socket เดียวกัน | ✅ ในโค้ด |
 | แคชออฟไลน์ | รายการ + devicekey หลังซิงค์ cloud | ✅ ในโค้ด |
 | บิล / ประวัติชั่วโมง | ไม่เปลี่ยน — cloud | ✅ |
 | เกี่ยวกับ | notes 1.1.0 | ✅ ในโค้ด |
