@@ -44,6 +44,10 @@
     "http://127.0.0.1:18721/*",
     "ws://127.0.0.1:18721/*"
   ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "ws://*/*"
+  ],
   "web_accessible_resources": [
     {
       "resources": [

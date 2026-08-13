@@ -1,10 +1,13 @@
 import type { EwelinkDevice } from '@/utils/api';
+import { appendWsTraffic } from '@/utils/ewelinkWsTraffic';
 
 export type TransportMode = 'auto' | 'cloud' | 'lan';
 export type DeviceSource = 'cloud' | 'lan';
 
 export type LanSettings = {
   mode: TransportMode;
+  /** Loopback, private IPv4, or `*.local` — never a public internet host. */
+  agentHost: string;
   agentPort: number;
   token: string;
   /** Manual deviceid → devicekey overrides. */
@@ -36,15 +39,99 @@ export type CachedThing = {
 export const LAN_SETTINGS_KEY = 'ewelink_lan_settings';
 export const LAN_CACHE_KEY = 'ewelink_lan_device_cache';
 export const LAN_FRESH_MS = 10_000;
+export const DEFAULT_LAN_HOST = '127.0.0.1';
 export const DEFAULT_LAN_PORT = 18721;
+
+const MDNS_HOST =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.local$/i;
 
 export function defaultLanSettings(): LanSettings {
   return {
     mode: 'auto',
+    agentHost: DEFAULT_LAN_HOST,
     agentPort: DEFAULT_LAN_PORT,
     token: '',
     manualKeys: {},
   };
+}
+
+/** Strip URL junk; map `localhost` → `127.0.0.1`. Empty → default loopback. */
+export function normalizeAgentHost(raw?: string): string {
+  let host = (raw ?? '').trim();
+  host = host.replace(/^(https?|wss?):\/\//i, '');
+  const at = host.lastIndexOf('@');
+  if (at >= 0) host = host.slice(at + 1);
+  host = host.split('/')[0]?.split('\\')[0] ?? '';
+  if (/^\[.*\]:\d+$/.test(host)) {
+    host = host.replace(/:\d+$/, '');
+  } else if (/^(\d{1,3}\.){3}\d{1,3}:\d+$/.test(host) || /^[a-z0-9.-]+:\d+$/i.test(host)) {
+    host = host.replace(/:\d+$/, '');
+  }
+  host = host.replace(/^\[|\]$/g, '').trim().toLowerCase();
+  if (!host || host === 'localhost') return DEFAULT_LAN_HOST;
+  return host;
+}
+
+function parseIpv4(host: string): [number, number, number, number] | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return null;
+  const oct = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])] as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  if (oct.some((n) => n > 255)) return null;
+  return oct;
+}
+
+export function isLoopbackAgentHost(host: string): boolean {
+  return normalizeAgentHost(host) === DEFAULT_LAN_HOST;
+}
+
+/** Connect target only: loopback, RFC1918, or mDNS `*.local`. Not `0.0.0.0`. */
+export function isAllowedLanAgentHost(raw?: string): boolean {
+  const host = normalizeAgentHost(raw);
+  if (host === DEFAULT_LAN_HOST) return true;
+  const oct = parseIpv4(host);
+  if (oct) {
+    const [a, b] = oct;
+    if (a === 10) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    return false;
+  }
+  return MDNS_HOST.test(host);
+}
+
+export function agentOriginPatterns(host: string, port = DEFAULT_LAN_PORT): string[] {
+  const h = normalizeAgentHost(host);
+  return [`http://${h}:${port}/*`, `ws://${h}:${port}/*`];
+}
+
+export async function ensureAgentHostPermission(
+  settings: Pick<LanSettings, 'agentHost' | 'agentPort'>,
+): Promise<void> {
+  const host = normalizeAgentHost(settings.agentHost);
+  const port = settings.agentPort ?? DEFAULT_LAN_PORT;
+  if (!isAllowedLanAgentHost(host)) {
+    throw new Error(
+      'โฮสต์ agent ต้องเป็น 127.0.0.1, IP วงบ้าน (10/8, 172.16/12, 192.168/16) หรือชื่อ *.local',
+    );
+  }
+  if (isLoopbackAgentHost(host)) return;
+
+  const origins = agentOriginPatterns(host, port);
+  const api = chrome.permissions;
+  if (!api?.request) {
+    throw new Error('เบราว์เซอร์นี้ขอสิทธิ์เข้าถึง LAN agent ไม่ได้');
+  }
+  // request() immediately (no prior await) so MV3 still has the user gesture.
+  // Already-granted origins resolve true without a prompt.
+  const ok = await api.request({ origins });
+  if (!ok) {
+    throw new Error('ต้องอนุญาตให้ส่วนขยายเข้าถึง LAN agent บนโฮสต์นี้');
+  }
 }
 
 export async function getLanSettings(): Promise<LanSettings> {
@@ -55,9 +142,16 @@ export async function getLanSettings(): Promise<LanSettings> {
 
   if (!stored) return base;
 
+  const agentHost = normalizeAgentHost(stored.agentHost ?? base.agentHost);
+
   return {
     ...base,
     ...stored,
+    agentHost: isAllowedLanAgentHost(agentHost) ? agentHost : base.agentHost,
+    agentPort:
+      typeof stored.agentPort === 'number' && stored.agentPort > 0
+        ? stored.agentPort
+        : base.agentPort,
     manualKeys: stored.manualKeys ?? base.manualKeys,
   };
 }
@@ -180,15 +274,19 @@ export function pickDeviceSource(
   return 'cloud';
 }
 
-export function agentBaseUrl(port?: number): string {
-  const usePort = port ?? DEFAULT_LAN_PORT;
-  return `http://127.0.0.1:${usePort}`;
+export function agentBaseUrl(
+  settings?: Pick<LanSettings, 'agentHost' | 'agentPort'>,
+): string {
+  const host = normalizeAgentHost(settings?.agentHost);
+  const port = settings?.agentPort ?? DEFAULT_LAN_PORT;
+  return `http://${host}:${port}`;
 }
 
 export function agentWsUrl(settings: LanSettings): string {
   const token = requireLanToken(settings);
+  const host = normalizeAgentHost(settings.agentHost);
   const port = settings.agentPort ?? DEFAULT_LAN_PORT;
-  return `ws://127.0.0.1:${port}/v1/ws?token=${encodeURIComponent(token)}`;
+  return `ws://${host}:${port}/v1/ws?token=${encodeURIComponent(token)}`;
 }
 
 export function parseLanDevicesMessage(raw: string): LanDeviceSnapshot[] | null {
@@ -198,6 +296,105 @@ export function parseLanDevicesMessage(raw: string): LanDeviceSnapshot[] | null 
   } catch {
     return null;
   }
+}
+
+const LAN_COMMAND_TIMEOUT_MS = 8_000;
+
+let lanAgentWs: WebSocket | null = null;
+let lanCommandSeq = 0;
+const lanCommandWaiters = new Map<
+  string,
+  { resolve: () => void; reject: (err: Error) => void }
+>();
+
+function failLanCommandWaiters(err: Error): void {
+  const waiters = [...lanCommandWaiters.values()];
+  lanCommandWaiters.clear();
+  for (const waiter of waiters) waiter.reject(err);
+}
+
+export function setLanAgentSocket(ws: WebSocket | null): void {
+  if (lanAgentWs === ws) return;
+  failLanCommandWaiters(new Error('LAN WebSocket หลุด'));
+  lanAgentWs = ws;
+}
+
+export function lanAgentSocketOpen(): boolean {
+  return lanAgentWs?.readyState === 1; // WebSocket.OPEN
+}
+
+/** Resolve a pending WS command ack, or parse a snapshot push. */
+export function dispatchLanAgentMessage(raw: string): LanDeviceSnapshot[] | null {
+  try {
+    const body = JSON.parse(raw) as Record<string, unknown>;
+    if (
+      body &&
+      typeof body === 'object' &&
+      body.id != null &&
+      typeof body.ok === 'boolean'
+    ) {
+      const id = String(body.id);
+      const waiter = lanCommandWaiters.get(id);
+      if (waiter) {
+        lanCommandWaiters.delete(id);
+        if (body.ok) waiter.resolve();
+        else {
+          waiter.reject(
+            new Error(typeof body.error === 'string' ? body.error : 'LAN command failed'),
+          );
+        }
+      }
+      return null;
+    }
+  } catch {
+    // fall through to snapshot parse
+  }
+  return parseLanDevicesMessage(raw);
+}
+
+export function resetLanAgentSocketForTests(): void {
+  lanAgentWs = null;
+  lanCommandSeq = 0;
+  lanCommandWaiters.clear();
+}
+
+export function sendLanAgentCommand(
+  deviceid: string,
+  command: string,
+  data: Record<string, unknown>,
+  logTraffic = false,
+): Promise<void> {
+  const ws = lanAgentWs;
+  if (!ws || ws.readyState !== 1) {
+    throw new Error('LAN_WS_UNAVAILABLE');
+  }
+  lanCommandSeq += 1;
+  const id = String(lanCommandSeq);
+  const raw = JSON.stringify({ id, deviceid, command, data });
+  if (logTraffic) appendWsTraffic('out', raw);
+  return new Promise((resolveDone, rejectDone) => {
+    const timer = setTimeout(() => {
+      lanCommandWaiters.delete(id);
+      rejectDone(new Error('WebSocket timeout สั่งอุปกรณ์ LAN'));
+    }, LAN_COMMAND_TIMEOUT_MS);
+    lanCommandWaiters.set(id, {
+      resolve: () => {
+        clearTimeout(timer);
+        resolveDone();
+      },
+      reject: (err) => {
+        clearTimeout(timer);
+        rejectDone(err);
+      },
+    });
+    try {
+      ws.send(raw);
+    } catch (err) {
+      lanCommandWaiters.delete(id);
+      clearTimeout(timer);
+      rejectDone(err instanceof Error ? err : new Error('LAN WebSocket send failed'));
+    }
+  });
 }
 
 function requireLanToken(settings: LanSettings): string {
@@ -210,7 +407,7 @@ function requireLanToken(settings: LanSettings): string {
 
 export async function lanHealth(settings: LanSettings): Promise<boolean> {
   const token = requireLanToken(settings);
-  const url = `${agentBaseUrl(settings.agentPort)}/v1/health`;
+  const url = `${agentBaseUrl(settings)}/v1/health`;
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -227,7 +424,7 @@ export async function lanHealth(settings: LanSettings): Promise<boolean> {
 
 export async function lanFetchDevices(settings: LanSettings): Promise<LanDeviceSnapshot[]> {
   const token = requireLanToken(settings);
-  const url = `${agentBaseUrl(settings.agentPort)}/v1/devices`;
+  const url = `${agentBaseUrl(settings)}/v1/devices`;
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -245,7 +442,7 @@ export async function lanPutKeys(
   devices: { deviceid: string; devicekey: string; uiid?: number }[],
 ): Promise<void> {
   const token = requireLanToken(settings);
-  const url = `${agentBaseUrl(settings.agentPort)}/v1/keys`;
+  const url = `${agentBaseUrl(settings)}/v1/keys`;
   const res = await fetch(url, {
     method: 'PUT',
     headers: {
@@ -265,17 +462,34 @@ export async function lanCommand(
   command: string,
   data: Record<string, unknown>,
 ): Promise<void> {
+  const payload = { deviceid, command, data };
+  const log = settings.mode === 'lan';
+
+  if (lanAgentSocketOpen()) {
+    try {
+      await sendLanAgentCommand(deviceid, command, data, log);
+      return;
+    } catch (err) {
+      if (!(err instanceof Error) || err.message !== 'LAN_WS_UNAVAILABLE') {
+        throw err instanceof Error ? err : new Error('LAN command failed');
+      }
+    }
+  }
+
   const token = requireLanToken(settings);
-  const url = `${agentBaseUrl(settings.agentPort)}/v1/command`;
+  const url = `${agentBaseUrl(settings)}/v1/command`;
+  if (log) appendWsTraffic('out', JSON.stringify({ path: '/v1/command', ...payload }));
   const res = await fetch(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ deviceid, command, data }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
+    const raw = await res.text().catch(() => '');
+    if (log && raw) appendWsTraffic('in', raw);
     throw new Error(`LAN agent error (${res.status})`);
   }
 }

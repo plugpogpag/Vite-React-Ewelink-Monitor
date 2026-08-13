@@ -15,10 +15,15 @@ import {
 import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
 import SaveOutlined from '@ant-design/icons/es/icons/SaveOutlined';
 import {
+  DEFAULT_LAN_HOST,
   DEFAULT_LAN_PORT,
+  agentBaseUrl,
+  ensureAgentHostPermission,
   getDeviceCache,
   getLanSettings,
+  isAllowedLanAgentHost,
   lanHealth,
+  normalizeAgentHost,
   setLanSettings,
   type CachedThing,
   type LanSettings,
@@ -43,7 +48,8 @@ function generateToken(bytes = 32): string {
 type AgentStatus = 'unknown' | 'need_token' | 'ok' | 'down';
 
 export default function LanPanel() {
-  const [form] = Form.useForm<Pick<LanSettings, 'mode' | 'token'>>();
+  const [form] = Form.useForm<Pick<LanSettings, 'mode' | 'token' | 'agentHost'>>();
+  const watchedHost = Form.useWatch('agentHost', form);
   const [settings, setSettings] = useState<LanSettings | null>(null);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -84,6 +90,7 @@ export default function LanPanel() {
         form.setFieldsValue({
           mode: next.mode,
           token: next.token,
+          agentHost: next.agentHost,
         });
         setAgentStatus(next.token.trim() ? 'unknown' : 'need_token');
       })
@@ -115,14 +122,23 @@ export default function LanPanel() {
   };
 
   const onSave = async () => {
-    const values = await form.validateFields();
+    const agentHost = normalizeAgentHost(form.getFieldValue('agentHost'));
+    if (!isAllowedLanAgentHost(agentHost)) {
+      await form.validateFields();
+      return;
+    }
+
     setSaving(true);
     try {
+      await ensureAgentHostPermission({ agentHost, agentPort: DEFAULT_LAN_PORT });
+      const values = await form.validateFields();
       const next = await setLanSettings({
         mode: values.mode,
+        agentHost,
         agentPort: DEFAULT_LAN_PORT,
         token: values.token.trim(),
       });
+      form.setFieldValue('agentHost', agentHost);
       setSettings(next);
       message.success('บันทึกการตั้งค่า LAN แล้ว');
       void checkHealth(next);
@@ -189,7 +205,11 @@ export default function LanPanel() {
     }
   };
 
-  const baseUrl = `http://127.0.0.1:${DEFAULT_LAN_PORT}`;
+  const previewHost = normalizeAgentHost(watchedHost ?? settings?.agentHost);
+  const baseUrl = agentBaseUrl({
+    agentHost: previewHost,
+    agentPort: DEFAULT_LAN_PORT,
+  });
 
   const statusTag =
     agentStatus === 'need_token' ? (
@@ -211,11 +231,12 @@ export default function LanPanel() {
       <Alert
         type="info"
         showIcon
-        message="โหมด LAN (Local) — ใช้กับเครื่องนี้เท่านั้น"
+        message="โหมด LAN — agent บนเครื่องนี้หรือ Raspberry Pi ในวงบ้าน"
         description={
           <Space direction="vertical" size={4}>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              ต้องรัน LAN agent บนเครื่องนี้ที่ <Text code>127.0.0.1</Text> — ติดตั้งและวิธีใช้ดูที่{' '}
+              ค่าเริ่มต้น <Text code>{DEFAULT_LAN_HOST}</Text> · ถ้า agent อยู่เครื่องอื่น ให้ bind LAN
+              แล้วใส่ IP / ชื่อ <Text code>*.local</Text> ด้านล่าง — ติดตั้งดูที่{' '}
               <a
                 href="https://github.com/plugpogpag/ewelink-lan-agent"
                 target="_blank"
@@ -250,7 +271,7 @@ export default function LanPanel() {
             </Space>
           </div>
 
-          <Form form={form} layout="vertical" onFinish={() => void onSave()}>
+          <Form form={form} layout="vertical">
             <Form.Item name="mode" label="โหมดขนส่ง" rules={[{ required: true }]}>
               <Segmented<TransportMode>
                 options={[
@@ -259,6 +280,25 @@ export default function LanPanel() {
                   { label: 'LAN', value: 'lan' },
                 ]}
               />
+            </Form.Item>
+
+            <Form.Item
+              name="agentHost"
+              label="โฮสต์ของ agent"
+              rules={[
+                {
+                  validator: async (_, value: string | undefined) => {
+                    if (!isAllowedLanAgentHost(value)) {
+                      throw new Error(
+                        'ใช้ 127.0.0.1, IP วงบ้าน หรือชื่อ *.local เท่านั้น',
+                      );
+                    }
+                  },
+                },
+              ]}
+              extra="เช่น 127.0.0.1 หรือ 192.168.1.50 (Raspberry Pi)"
+            >
+              <Input placeholder={DEFAULT_LAN_HOST} autoComplete="off" />
             </Form.Item>
 
             <Form.Item label="พอร์ตของ agent">
@@ -280,7 +320,13 @@ export default function LanPanel() {
               <Button onClick={() => void onGenerateToken()} disabled={saving}>
                 สร้าง token
               </Button>
-              <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={saving}>
+              <Button
+                type="primary"
+                htmlType="button"
+                icon={<SaveOutlined />}
+                loading={saving}
+                onClick={() => void onSave()}
+              >
                 บันทึก
               </Button>
             </Space>

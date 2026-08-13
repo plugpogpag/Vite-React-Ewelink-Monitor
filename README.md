@@ -11,7 +11,7 @@ Chrome extension สำหรับดูสถานะอุปกรณ์ eW
 
 | พื้นที่ | สิ่งที่ทำได้ |
 |---------|-------------|
-| **Popup** — อุปกรณ์ \| บิล \| Monitor | สถานะเรียลไทม์ (cloud WS หรือ LAN), ควบคุมสวิตช์, สรุปรอบบิลปัจจุบัน, มอนิเตอร์ทราฟฟิก WS (ซ่อนเมื่อโหมด LAN) |
+| **Popup** — อุปกรณ์ \| บิล \| Monitor | สถานะเรียลไทม์ (cloud WS หรือ LAN), ควบคุมสวิตช์, สรุปรอบบิลปัจจุบัน, มอนิเตอร์ทราฟฟิก WS (cloud) หรือ LAN agent (snapshot + คำสั่งบน WS) |
 | **Options** — เชื่อมต่อ \| บิล \| พลังงาน \| ประวัติ \| **LAN** \| เกี่ยวกับ | App ID/Secret/Region, ตั้งรอบบิล/มิเตอร์/Ft, ประวัติหน่วย + กราฟ/heatmap, ประวัติรอบ + PDF, token agent, notes รุ่น |
 | **Billing** | รวม kWh หลายเครื่องเป็นบิลเดียวตามอัตรา กฟน. non-TOU; catch-up เมื่อเครื่องกลับออนไลน์ — **ยังใช้ cloud เท่านั้น** |
 
@@ -38,7 +38,9 @@ Chrome extension สำหรับดูสถานะอุปกรณ์ eW
 LAN agent เป็น**ทางเลือก** (repo แยก): Login / แดชบอร์ด cloud / บิล ใช้ได้โดยไม่ต้องติดตั้ง Python  
 ถ้าจะใช้ LAN หรือออโตบนวง Wi‑Fi บ้าน:
 
-1. Clone และรัน agent จาก [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent) บนเครื่องเดียวกับ Chrome (พอร์ต `127.0.0.1:18721` เท่านั้น)
+1. Clone และรัน agent จาก [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)
+   - เครื่องเดียวกับ Chrome: ค่าเริ่มต้น `127.0.0.1:18721`
+   - Raspberry Pi / เครื่องอื่นในบ้าน: ตั้ง `EWELINK_LAN_BIND=0.0.0.0` บน agent แล้วใส่ IP (หรือชื่อ `*.local`) ใน Options → LAN — Chrome จะขอสิทธิ์เข้าถึงโฮสต์นั้น
 2. วาง token เดียวกับ Options → LAN
 3. เคยซิงค์รายการอุปกรณ์จาก cloud อย่างน้อยครั้งหนึ่ง (หรือวาง `devicekey` มือ)
 
@@ -62,7 +64,7 @@ LAN agent เป็น**ทางเลือก** (repo แยก): Login / แ
 - Node.js >= 18
 - Chrome
 - บัญชี [eWeLink Developer](https://dev.ewelink.cc/) (OAuth 2.0 App — บัญชี Free มักสร้างได้ **แอปเดียว** และใส่ Redirect URI ได้ **ช่องเดียว**)
-- *(ทางเลือก, โหมด LAN)* Python 3 + วง Wi‑Fi เดียวกับอุปกรณ์ — ดู [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)
+- *(ทางเลือก, โหมด LAN)* Python 3 + วง Wi‑Fi เดียวกับอุปกรณ์ — agent บนเครื่องเดียวกับ Chrome หรือ Raspberry Pi ในบ้าน — ดู [ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)
 
 ## ติดตั้ง & พัฒนา
 

@@ -1,22 +1,37 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import {
+  DEFAULT_LAN_HOST,
   DEFAULT_LAN_PORT,
   LAN_CACHE_KEY,
   LAN_FRESH_MS,
   LAN_SETTINGS_KEY,
+  agentBaseUrl,
+  agentOriginPatterns,
   agentWsUrl,
   cachedThingsToDevices,
   defaultLanSettings,
+  ensureAgentHostPermission,
   getDeviceCache,
   getLanSettings,
+  isAllowedLanAgentHost,
+  isLoopbackAgentHost,
   keysFromCachedThings,
+  dispatchLanAgentMessage,
+  lanCommand,
   mergeCachedThingsWithManualKeys,
+  resetLanAgentSocketForTests,
+  setLanAgentSocket,
+  normalizeAgentHost,
   parseLanDevicesMessage,
   pickDeviceSource,
   setDeviceCache,
   setLanSettings,
   thingFromItemData,
 } from '@/utils/lanTransport';
+import {
+  getWsTrafficSnapshot,
+  resetWsTrafficForTests,
+} from '@/utils/ewelinkWsTraffic';
 import type { EwelinkDevice } from '@/utils/api';
 
 describe('pickDeviceSource', () => {
@@ -40,16 +55,233 @@ describe('pickDeviceSource', () => {
   });
 });
 
+describe('agent host helpers', () => {
+  it('normalizeAgentHost strips URL junk and maps localhost', () => {
+    expect(normalizeAgentHost(undefined)).toBe(DEFAULT_LAN_HOST);
+    expect(normalizeAgentHost('')).toBe(DEFAULT_LAN_HOST);
+    expect(normalizeAgentHost(' localhost ')).toBe(DEFAULT_LAN_HOST);
+    expect(normalizeAgentHost('http://192.168.1.50:18721/v1')).toBe('192.168.1.50');
+    expect(normalizeAgentHost('RaspberryPi.local')).toBe('raspberrypi.local');
+  });
+
+  it('isAllowedLanAgentHost allows private LAN only', () => {
+    expect(isAllowedLanAgentHost('127.0.0.1')).toBe(true);
+    expect(isAllowedLanAgentHost('10.0.0.8')).toBe(true);
+    expect(isAllowedLanAgentHost('172.16.1.2')).toBe(true);
+    expect(isAllowedLanAgentHost('192.168.1.50')).toBe(true);
+    expect(isAllowedLanAgentHost('raspberrypi.local')).toBe(true);
+    expect(isAllowedLanAgentHost('8.8.8.8')).toBe(false);
+    expect(isAllowedLanAgentHost('0.0.0.0')).toBe(false);
+    expect(isAllowedLanAgentHost('example.com')).toBe(false);
+    expect(isLoopbackAgentHost('localhost')).toBe(true);
+    expect(isLoopbackAgentHost('192.168.1.50')).toBe(false);
+  });
+
+  it('agentBaseUrl / agentWsUrl use agentHost', () => {
+    expect(agentBaseUrl()).toBe(`http://${DEFAULT_LAN_HOST}:${DEFAULT_LAN_PORT}`);
+    expect(agentBaseUrl({ agentHost: '192.168.1.50', agentPort: DEFAULT_LAN_PORT })).toBe(
+      `http://192.168.1.50:${DEFAULT_LAN_PORT}`,
+    );
+    expect(
+      agentWsUrl({
+        mode: 'lan',
+        agentHost: '192.168.1.50',
+        agentPort: DEFAULT_LAN_PORT,
+        token: 'ab/c+',
+        manualKeys: {},
+      }),
+    ).toBe(`ws://192.168.1.50:${DEFAULT_LAN_PORT}/v1/ws?token=${encodeURIComponent('ab/c+')}`);
+    expect(agentOriginPatterns('192.168.1.50')).toEqual([
+      `http://192.168.1.50:${DEFAULT_LAN_PORT}/*`,
+      `ws://192.168.1.50:${DEFAULT_LAN_PORT}/*`,
+    ]);
+  });
+});
+
+describe('ensureAgentHostPermission', () => {
+  it('skips chrome.permissions for loopback', async () => {
+    await expect(
+      ensureAgentHostPermission({ agentHost: '127.0.0.1', agentPort: DEFAULT_LAN_PORT }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('rejects public hosts before requesting permission', async () => {
+    await expect(
+      ensureAgentHostPermission({ agentHost: '8.8.8.8', agentPort: DEFAULT_LAN_PORT }),
+    ).rejects.toThrow(/โฮสต์ agent/);
+  });
+
+  it('requests optional origins for a private IP', async () => {
+    const request = vi.fn(async () => true);
+    const original = chrome.permissions;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (chrome as any).permissions = { request };
+    try {
+      await ensureAgentHostPermission({
+        agentHost: '192.168.1.50',
+        agentPort: DEFAULT_LAN_PORT,
+      });
+      expect(request).toHaveBeenCalledWith({
+        origins: agentOriginPatterns('192.168.1.50'),
+      });
+    } finally {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (chrome as any).permissions = original;
+    }
+  });
+});
+
+describe('lanCommand traffic log', () => {
+  afterEach(() => {
+    resetWsTrafficForTests();
+    resetLanAgentSocketForTests();
+    vi.unstubAllGlobals();
+  });
+
+  it('sends on open LAN WS and skips HTTP', async () => {
+    const sent: string[] = [];
+    const ws = {
+      readyState: 1,
+      send(data: string) {
+        sent.push(data);
+      },
+    } as unknown as WebSocket;
+    setLanAgentSocket(ws);
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const p = lanCommand(
+      { ...defaultLanSettings(), mode: 'lan', token: 't' },
+      'dev1',
+      'switch',
+      { switch: 'on' },
+    );
+    expect(sent).toHaveLength(1);
+    const out = JSON.parse(sent[0]!) as { id: string; deviceid: string; command: string; data: unknown };
+    expect(out).toMatchObject({
+      deviceid: 'dev1',
+      command: 'switch',
+      data: { switch: 'on' },
+    });
+    expect(typeof out.id).toBe('string');
+
+    expect(dispatchLanAgentMessage(JSON.stringify({ id: out.id, ok: true, result: { status: 200 } }))).toBeNull();
+    await p;
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const snap = getWsTrafficSnapshot();
+    expect(snap[0]?.direction).toBe('out');
+    expect(JSON.parse(snap[0]!.raw)).toMatchObject({
+      id: out.id,
+      deviceid: 'dev1',
+      command: 'switch',
+    });
+  });
+
+  it('rejects when WS command reply is not ok', async () => {
+    const sent: string[] = [];
+    setLanAgentSocket({
+      readyState: 1,
+      send(data: string) {
+        sent.push(data);
+      },
+    } as unknown as WebSocket);
+
+    const p = lanCommand(
+      { ...defaultLanSettings(), mode: 'lan', token: 't' },
+      'dev1',
+      'switch',
+      { switch: 'off' },
+    );
+    const out = JSON.parse(sent[0]!) as { id: string };
+    dispatchLanAgentMessage(JSON.stringify({ id: out.id, ok: false, error: 'device_not_found' }));
+    await expect(p).rejects.toThrow(/device_not_found/);
+  });
+
+  it('POSTs /v1/command and logs outbound payload', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await lanCommand(
+      { ...defaultLanSettings(), mode: 'lan', token: 't' },
+      'dev1',
+      'switch',
+      { switch: 'on' },
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://${DEFAULT_LAN_HOST}:${DEFAULT_LAN_PORT}/v1/command`,
+      expect.objectContaining({ method: 'POST' }),
+    );
+    const snap = getWsTrafficSnapshot();
+    expect(snap).toHaveLength(1);
+    expect(snap[0]?.direction).toBe('out');
+    expect(JSON.parse(snap[0]!.raw)).toEqual({
+      path: '/v1/command',
+      deviceid: 'dev1',
+      command: 'switch',
+      data: { switch: 'on' },
+    });
+  });
+
+  it('does not log traffic in auto/cloud mode', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"ok":true}', { status: 200 })),
+    );
+
+    await lanCommand(
+      { ...defaultLanSettings(), mode: 'auto', token: 't' },
+      'dev1',
+      'switch',
+      { switch: 'on' },
+    );
+
+    expect(getWsTrafficSnapshot()).toEqual([]);
+  });
+
+  it('logs error body inbound when agent returns non-OK', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"error":"device_not_found"}', { status: 404 })),
+    );
+
+    await expect(
+      lanCommand(
+        { ...defaultLanSettings(), mode: 'lan', token: 't' },
+        'dev1',
+        'switch',
+        { switch: 'off' },
+      ),
+    ).rejects.toThrow(/404/);
+
+    const snap = getWsTrafficSnapshot();
+    expect(snap.map((e) => e.direction)).toEqual(['out', 'in']);
+    expect(snap[1]?.raw).toBe('{"error":"device_not_found"}');
+  });
+});
+
 describe('LAN websocket helpers', () => {
   it('agentWsUrl encodes token on localhost', () => {
     expect(
       agentWsUrl({
         mode: 'lan',
+        agentHost: DEFAULT_LAN_HOST,
         agentPort: DEFAULT_LAN_PORT,
         token: 'ab/c+',
         manualKeys: {},
       }),
     ).toBe(`ws://127.0.0.1:${DEFAULT_LAN_PORT}/v1/ws?token=${encodeURIComponent('ab/c+')}`);
+  });
+
+  it('dispatchLanAgentMessage returns snapshots and ignores command acks', () => {
+    expect(
+      dispatchLanAgentMessage(
+        '{"devices":[{"deviceid":"a","params":{},"updatedAt":1,"online":true}]}',
+      ),
+    ).toEqual([{ deviceid: 'a', params: {}, updatedAt: 1, online: true }]);
+    expect(dispatchLanAgentMessage('{"id":"9","ok":true}')).toBeNull();
   });
 
   it('parseLanDevicesMessage reads devices array', () => {
@@ -111,10 +343,23 @@ describe('LAN settings + cache storage', () => {
   it('defaultLanSettings returns expected defaults', () => {
     expect(defaultLanSettings()).toEqual({
       mode: 'auto',
+      agentHost: DEFAULT_LAN_HOST,
       agentPort: DEFAULT_LAN_PORT,
       token: '',
       manualKeys: {},
     });
+  });
+
+  it('getLanSettings ignores a stored public agentHost', async () => {
+    memory[LAN_SETTINGS_KEY] = {
+      mode: 'lan',
+      agentHost: '8.8.8.8',
+      agentPort: DEFAULT_LAN_PORT,
+      token: 't',
+      manualKeys: {},
+    };
+    const settings = await getLanSettings();
+    expect(settings.agentHost).toBe(DEFAULT_LAN_HOST);
   });
 
   it('getLanSettings falls back to defaults when storage empty', async () => {
@@ -131,6 +376,7 @@ describe('LAN settings + cache storage', () => {
     expect(next.token).toBe('abc');
     expect(next.manualKeys).toEqual({ dev1: 'key1' });
     expect(next.mode).toBe('auto');
+    expect(next.agentHost).toBe(DEFAULT_LAN_HOST);
     expect(next.agentPort).toBe(DEFAULT_LAN_PORT);
 
     const stored = memory[LAN_SETTINGS_KEY] as unknown;
