@@ -130,7 +130,7 @@ npm run pack:team
 ```
 
 - ส่งแค่ `.zip` — **อย่าส่ง** `extension.pem`
-- ดูรายละเอียดเพิ่มใน [`release/README.md`](release/README.md)
+- โฟลเดอร์ `release/` อยู่แค่เครื่องคุณ (gitignored)
 
 ### ผู้รับ
 
@@ -162,7 +162,7 @@ Vite-React-Ewelink-Monitor/
 │   ├── theme/                 # Ant Design + MegaMan tokens
 │   └── utils/                 # eWeLink API / WS / LAN transport / storage / d_seq dedupe
 ├── scripts/                   # pack-team-zip.sh, pack-store-zip.sh
-├── release/                   # zip ทีม (`npm run pack:team`) + Store (`npm run pack:store`)
+├── release/                   # local only (gitignored) — `npm run pack:team` / `pack:store`
 └── dist_chrome/               # load unpacked จากที่นี่
 ```
 

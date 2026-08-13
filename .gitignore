@@ -11,9 +11,8 @@ extension.pem
 .extension-public-key.txt
 .extension-id.txt
 
-# Unpacked pack outputs (keep the .zip artifacts)
-release/*-team/
-release/*-store/
+# Local pack outputs (zips, unpacked folders, screenshots) — do not commit
+release/
 
 # Brainstorming visual companion
 .superpowers/
