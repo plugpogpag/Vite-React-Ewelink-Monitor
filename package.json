@@ -1,6 +1,6 @@
 {
   "name": "vite-react-ewelink-monitor",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "eWeLink device monitoring + MEA billing estimate — Chrome extension (decimal.js, MegaMan.EXE theme)",
   "license": "MIT",
   "type": "module",

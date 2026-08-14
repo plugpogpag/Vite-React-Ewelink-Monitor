@@ -7,14 +7,16 @@ export type ReleaseNote = {
 /** Newest first — แท็บเกี่ยวกับแสดงทุกรุ่น ไม่ใช่แค่รุ่นปัจจุบัน */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: '1.1.0',
+    version: '1.1.1',
     title: 'Cloud หรือ LAN',
     highlights: [
-      'เลือกแหล่ง ออโต / cloud / LAN ได้จาก popup และ Options',
-      'โหมด LAN: ดูมิเตอร์และสั่งสวิตช์บน Wi‑Fi บ้านได้แม้ไม่มีอินเทอร์เน็ต (ewelink-lan-agent บนเครื่องนี้หรือ Raspberry Pi ในวงบ้าน; snapshot สดทาง WebSocket)',
-      'แท็บ Monitor ในโหมด LAN — ดู snapshot จาก agent WS และคำสั่งสวิตช์บน socket เดียวกัน',
-      'โหมด cloud: พฤติกรรมเหมือน 1.0.x',
-      'บิลและประวัติชั่วโมงยังใช้ cloud',
+      'เลือกแหล่ง ออโต / cloud / LAN ได้จาก popup และ Options → LAN (ค่าเดียวกัน, เริ่มต้นที่ออโต)',
+      'โหมด cloud ทำงานเหมือน 1.0.x — ดูสถานะ สั่งสวิตช์ และ Monitor ผ่านอินเทอร์เน็ต โดยไม่ต้องเปิด agent',
+      'โหมด LAN ดูมิเตอร์ (วัตต์ / โวลต์ / แอมป์) และสั่งสวิตช์บน Wi‑Fi บ้านได้แม้เน็ตล่ม — เหมาะกับ POWCT ที่ cloud ไม่ส่งค่ามิเตอร์สดแล้ว',
+      'ใช้ LAN ต้องรัน ewelink-lan-agent บนเครื่องนี้หรือ Raspberry Pi ในวงบ้าน แล้ววาง token ให้ตรงกับ Options → LAN',
+      'โหมดออโตใช้ LAN เมื่อค่าจาก agent สด ถ้าไม่ถึงจะสลับไป cloud เอง — โหมด LAN ไม่ดึง cloud ถ้า agent ล่ม',
+      'แท็บ Monitor ในโหมด LAN แสดงค่าสดจาก agent และคำสั่งเปิด–ปิด เพื่อดีบัก',
+      'ครั้งแรกต้องเคยซิงค์รายการจาก cloud หรือวาง devicekey มือ — บิลและประวัติชั่วโมงยังใช้ cloud เท่านั้น',
     ],
   },
   {
