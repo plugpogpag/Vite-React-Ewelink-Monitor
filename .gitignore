@@ -16,3 +16,8 @@ release/
 
 # Brainstorming visual companion
 .superpowers/
+
+# Local / private (home IPs, agent notes, design drafts)
+.cursor/
+design-system/
+docs/
