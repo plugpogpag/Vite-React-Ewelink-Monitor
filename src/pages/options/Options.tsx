@@ -26,6 +26,9 @@ import { OPTIONS_TAB_KEY, type OptionsTab } from '@/pages/options/optionsTabs';
 
 const { Title, Paragraph, Text } = Typography;
 
+// App ID เริ่มต้นจาก .env (VITE_EWELINK_APP_ID) — App Secret ยังให้ผู้ใช้กรอกเอง
+const DEFAULT_APP_ID = import.meta.env.VITE_EWELINK_APP_ID ?? '';
+
 type FormValues = {
   appId: string;
   appSecret: string;
@@ -51,7 +54,7 @@ function ConnectPanel() {
       if (config) {
         form.setFieldsValue(config);
       } else {
-        form.setFieldsValue({ region: 'as' });
+        form.setFieldsValue({ appId: DEFAULT_APP_ID, region: 'as' });
       }
     });
   }, [form]);
