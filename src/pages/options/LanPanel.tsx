@@ -24,6 +24,7 @@ import {
   isAllowedLanAgentHost,
   lanHealth,
   normalizeAgentHost,
+  resolveAgentHost,
   setLanSettings,
   type CachedThing,
   type LanSettings,
@@ -48,7 +49,7 @@ function generateToken(bytes = 32): string {
 type AgentStatus = 'unknown' | 'need_token' | 'ok' | 'down';
 
 export default function LanPanel() {
-  const [form] = Form.useForm<Pick<LanSettings, 'mode' | 'token' | 'agentHost'>>();
+  const [form] = Form.useForm<Pick<LanSettings, 'mode' | 'token' | 'agentHost' | 'fallbackHost'>>();
   const watchedHost = Form.useWatch('agentHost', form);
   const [settings, setSettings] = useState<LanSettings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -91,6 +92,7 @@ export default function LanPanel() {
           mode: next.mode,
           token: next.token,
           agentHost: next.agentHost,
+          fallbackHost: next.fallbackHost,
         });
         setAgentStatus(next.token.trim() ? 'unknown' : 'need_token');
       })
@@ -102,6 +104,8 @@ export default function LanPanel() {
     };
   }, [form]);
 
+  const [activeHost, setActiveHost] = useState<string | null>(null);
+
   const checkHealth = async (override?: LanSettings) => {
     const useSettings = override ?? settings;
     if (!useSettings) return;
@@ -112,10 +116,13 @@ export default function LanPanel() {
 
     setChecking(true);
     try {
-      const ok = await lanHealth(useSettings);
+      const host = await resolveAgentHost(useSettings);
+      const ok = await lanHealth({ ...useSettings, agentHost: host });
       setAgentStatus(ok ? 'ok' : 'down');
+      setActiveHost(ok ? host : null);
     } catch {
       setAgentStatus('down');
+      setActiveHost(null);
     } finally {
       setChecking(false);
     }
@@ -127,18 +134,25 @@ export default function LanPanel() {
       await form.validateFields();
       return;
     }
+    const fallbackRaw = String(form.getFieldValue('fallbackHost') ?? '').trim();
+    const fallbackHost = fallbackRaw ? normalizeAgentHost(fallbackRaw) : '';
+    if (fallbackHost && !isAllowedLanAgentHost(fallbackHost)) {
+      await form.validateFields();
+      return;
+    }
 
     setSaving(true);
     try {
-      await ensureAgentHostPermission({ agentHost, agentPort: DEFAULT_LAN_PORT });
+      await ensureAgentHostPermission({ agentHost, fallbackHost, agentPort: DEFAULT_LAN_PORT });
       const values = await form.validateFields();
       const next = await setLanSettings({
         mode: values.mode,
         agentHost,
         agentPort: DEFAULT_LAN_PORT,
+        fallbackHost,
         token: values.token.trim(),
       });
-      form.setFieldValue('agentHost', agentHost);
+      form.setFieldsValue({ agentHost, fallbackHost });
       setSettings(next);
       message.success('บันทึกการตั้งค่า LAN แล้ว');
       void checkHealth(next);
@@ -216,7 +230,7 @@ export default function LanPanel() {
       <Tag style={{ margin: 0 }}>ตั้งค่า token</Tag>
     ) : agentStatus === 'ok' ? (
       <Tag color="green" style={{ margin: 0 }}>
-        เชื่อมแล้ว
+        เชื่อมแล้ว{activeHost ? ` · ${activeHost}` : ''}
       </Tag>
     ) : agentStatus === 'down' ? (
       <Tag color="red" style={{ margin: 0 }}>
@@ -290,7 +304,7 @@ export default function LanPanel() {
                   validator: async (_, value: string | undefined) => {
                     if (!isAllowedLanAgentHost(value)) {
                       throw new Error(
-                        'ใช้ 127.0.0.1, IP วงบ้าน หรือชื่อ *.local เท่านั้น',
+                        'ใช้ 127.0.0.1, IP วงบ้าน, *.local หรือ Tailscale เท่านั้น',
                       );
                     }
                   },
@@ -299,6 +313,23 @@ export default function LanPanel() {
               extra="เช่น 127.0.0.1"
             >
               <Input placeholder={DEFAULT_LAN_HOST} autoComplete="off" />
+            </Form.Item>
+
+            <Form.Item
+              name="fallbackHost"
+              label="โฮสต์สำรอง (Tailscale)"
+              rules={[
+                {
+                  validator: async (_, value: string | undefined) => {
+                    if ((value ?? '').trim() && !isAllowedLanAgentHost(value)) {
+                      throw new Error('ใช้ IP Tailscale (100.x.y.z), *.ts.net หรือ IP วงบ้าน');
+                    }
+                  },
+                },
+              ]}
+              extra="ไม่บังคับ — ถ้าโฮสต์หลักไม่ตอบใน 1.5 วินาที (เช่น อยู่นอกบ้าน) จะต่อผ่านโฮสต์นี้แทน"
+            >
+              <Input placeholder="เช่น 100.101.102.103 หรือ pi.tailnet-xxxx.ts.net" autoComplete="off" />
             </Form.Item>
 
             <Form.Item label="พอร์ตของ agent">

@@ -11,6 +11,8 @@ import {
   lanPutKeys,
   mergeCachedThingsWithManualKeys,
   dispatchLanAgentMessage,
+  resolveAgentHost,
+  setActiveAgentHost,
   setLanAgentSocket,
   setLanSettings,
   LAN_CACHE_KEY,
@@ -140,7 +142,9 @@ export function useLanTransport(poll: boolean): {
 
     void (async () => {
       try {
-        await lanPutKeys(settings, keysPayload);
+        const agentHost = await resolveAgentHost(settings);
+        if (abort.aborted) return;
+        await lanPutKeys({ ...settings, agentHost }, keysPayload);
       } catch (err) {
         if (!abort.aborted) console.error(err);
       }
@@ -166,6 +170,7 @@ export function useLanTransport(poll: boolean): {
     let pollTimer = 0;
     let polling = false;
     let wsOpened = false;
+    let current: LanSettings = settings;
 
     const stopPoll = () => {
       if (!pollTimer) return;
@@ -178,7 +183,7 @@ export function useLanTransport(poll: boolean): {
       polling = true;
       const tick = async () => {
         try {
-          const list = await lanFetchDevices(settings);
+          const list = await lanFetchDevices(current);
           if (stopped || !polling) return;
           setAgentOk(true);
           setSnapshots(toSnapshots(list));
@@ -192,11 +197,15 @@ export function useLanTransport(poll: boolean): {
       pollTimer = window.setInterval(() => void tick(), POLL_MS);
     };
 
-    const connectWs = () => {
+    const connectWs = async () => {
       if (stopped) return;
       let url: string;
       try {
-        url = agentWsUrl(settings);
+        const host = await resolveAgentHost(settings);
+        if (stopped) return;
+        current = { ...settings, agentHost: host };
+        setActiveAgentHost(host);
+        url = agentWsUrl(current);
       } catch (err) {
         console.error(err);
         setAgentOk(false);
@@ -240,14 +249,15 @@ export function useLanTransport(poll: boolean): {
         }
         if (polling) return;
         setAgentOk(false);
-        reconnectTimer = window.setTimeout(connectWs, WS_RECONNECT_MS);
+        reconnectTimer = window.setTimeout(() => void connectWs(), WS_RECONNECT_MS);
       };
     };
 
-    connectWs();
+    void connectWs();
 
     return () => {
       stopped = true;
+      setActiveAgentHost(null);
       stopPoll();
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (socket) {

@@ -87,6 +87,7 @@ describe('agent host helpers', () => {
         mode: 'lan',
         agentHost: '192.168.1.50',
         agentPort: DEFAULT_LAN_PORT,
+        fallbackHost: '',
         token: 'ab/c+',
         manualKeys: {},
       }),
@@ -95,6 +96,15 @@ describe('agent host helpers', () => {
       `http://192.168.1.50:${DEFAULT_LAN_PORT}/*`,
       `ws://192.168.1.50:${DEFAULT_LAN_PORT}/*`,
     ]);
+  });
+});
+
+describe('Tailscale hosts', () => {
+  it('allows 100.64/10 and *.ts.net, rejects other 100.x', () => {
+    expect(isAllowedLanAgentHost('100.101.102.103')).toBe(true);
+    expect(isAllowedLanAgentHost('pi.tail1234.ts.net')).toBe(true);
+    expect(isAllowedLanAgentHost('100.128.0.1')).toBe(false);
+    expect(isAllowedLanAgentHost('100.63.0.1')).toBe(false);
   });
 });
 
@@ -269,6 +279,7 @@ describe('LAN websocket helpers', () => {
         mode: 'lan',
         agentHost: DEFAULT_LAN_HOST,
         agentPort: DEFAULT_LAN_PORT,
+        fallbackHost: '',
         token: 'ab/c+',
         manualKeys: {},
       }),
@@ -345,6 +356,7 @@ describe('LAN settings + cache storage', () => {
       mode: 'auto',
       agentHost: DEFAULT_LAN_HOST,
       agentPort: DEFAULT_LAN_PORT,
+      fallbackHost: '',
       token: '',
       manualKeys: {},
     });

@@ -9,6 +9,8 @@ export type LanSettings = {
   /** Loopback, private IPv4, or `*.local` — never a public internet host. */
   agentHost: string;
   agentPort: number;
+  /** Optional second host (e.g. Tailscale 100.x / *.ts.net) tried when agentHost is unreachable. '' = none. */
+  fallbackHost: string;
   token: string;
   /** Manual deviceid → devicekey overrides. */
   manualKeys: Record<string, string>;
@@ -50,6 +52,7 @@ export function defaultLanSettings(): LanSettings {
     mode: 'auto',
     agentHost: DEFAULT_LAN_HOST,
     agentPort: DEFAULT_LAN_PORT,
+    fallbackHost: '',
     token: '',
     manualKeys: {},
   };
@@ -89,7 +92,9 @@ export function isLoopbackAgentHost(host: string): boolean {
   return normalizeAgentHost(host) === DEFAULT_LAN_HOST;
 }
 
-/** Connect target only: loopback, RFC1918, or mDNS `*.local`. Not `0.0.0.0`. */
+const TS_NET_HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net$/i;
+
+/** Connect target only: loopback, RFC1918, mDNS `*.local`, or Tailscale (100.64/10, `*.ts.net`). Not `0.0.0.0`. */
 export function isAllowedLanAgentHost(raw?: string): boolean {
   const host = normalizeAgentHost(raw);
   if (host === DEFAULT_LAN_HOST) return true;
@@ -99,9 +104,10 @@ export function isAllowedLanAgentHost(raw?: string): boolean {
     if (a === 10) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // Tailscale CGNAT
     return false;
   }
-  return MDNS_HOST.test(host);
+  return MDNS_HOST.test(host) || TS_NET_HOST.test(host);
 }
 
 export function agentOriginPatterns(host: string, port = DEFAULT_LAN_PORT): string[] {
@@ -110,18 +116,23 @@ export function agentOriginPatterns(host: string, port = DEFAULT_LAN_PORT): stri
 }
 
 export async function ensureAgentHostPermission(
-  settings: Pick<LanSettings, 'agentHost' | 'agentPort'>,
+  settings: Pick<LanSettings, 'agentHost' | 'agentPort'> & { fallbackHost?: string },
 ): Promise<void> {
-  const host = normalizeAgentHost(settings.agentHost);
   const port = settings.agentPort ?? DEFAULT_LAN_PORT;
-  if (!isAllowedLanAgentHost(host)) {
-    throw new Error(
-      'โฮสต์ agent ต้องเป็น 127.0.0.1, IP วงบ้าน (10/8, 172.16/12, 192.168/16) หรือชื่อ *.local',
-    );
+  const hosts = [settings.agentHost, settings.fallbackHost]
+    .filter((h, i) => i === 0 || (h ?? '').trim())
+    .map((h) => normalizeAgentHost(h));
+  for (const host of hosts) {
+    if (!isAllowedLanAgentHost(host)) {
+      throw new Error(
+        'โฮสต์ agent ต้องเป็น 127.0.0.1, IP วงบ้าน (10/8, 172.16/12, 192.168/16), *.local หรือ Tailscale (100.64/10, *.ts.net)',
+      );
+    }
   }
-  if (isLoopbackAgentHost(host)) return;
+  const remote = hosts.filter((h) => !isLoopbackAgentHost(h));
+  if (remote.length === 0) return;
 
-  const origins = agentOriginPatterns(host, port);
+  const origins = remote.flatMap((h) => agentOriginPatterns(h, port));
   const api = chrome.permissions;
   if (!api?.request) {
     throw new Error('เบราว์เซอร์นี้ขอสิทธิ์เข้าถึง LAN agent ไม่ได้');
@@ -143,11 +154,15 @@ export async function getLanSettings(): Promise<LanSettings> {
   if (!stored) return base;
 
   const agentHost = normalizeAgentHost(stored.agentHost ?? base.agentHost);
+  const fallbackRaw = (stored.fallbackHost ?? '').trim();
+  const fallbackHost =
+    fallbackRaw && isAllowedLanAgentHost(fallbackRaw) ? normalizeAgentHost(fallbackRaw) : '';
 
   return {
     ...base,
     ...stored,
     agentHost: isAllowedLanAgentHost(agentHost) ? agentHost : base.agentHost,
+    fallbackHost,
     agentPort:
       typeof stored.agentPort === 'number' && stored.agentPort > 0
         ? stored.agentPort
@@ -405,13 +420,14 @@ function requireLanToken(settings: LanSettings): string {
   return token;
 }
 
-export async function lanHealth(settings: LanSettings): Promise<boolean> {
+export async function lanHealth(settings: LanSettings, timeoutMs?: number): Promise<boolean> {
   const token = requireLanToken(settings);
   const url = `${agentBaseUrl(settings)}/v1/health`;
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
     },
+    signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
   });
   if (!res.ok) return false;
   try {
@@ -420,6 +436,32 @@ export async function lanHealth(settings: LanSettings): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const HOST_PROBE_MS = 1500;
+
+/** Host currently in use by the popup connection (set by useLanTransport). */
+let activeAgentHost: string | null = null;
+
+export function setActiveAgentHost(host: string | null): void {
+  activeAgentHost = host;
+}
+
+/** Settings pointed at the host in use right now (primary unless we fell back). */
+export function withActiveHost(settings: LanSettings): LanSettings {
+  return activeAgentHost ? { ...settings, agentHost: activeAgentHost } : settings;
+}
+
+/** Primary if its health check answers quickly, else fallback (if set), else primary. */
+export async function resolveAgentHost(settings: LanSettings): Promise<string> {
+  const primary = normalizeAgentHost(settings.agentHost);
+  const fallback = settings.fallbackHost?.trim() ? normalizeAgentHost(settings.fallbackHost) : '';
+  if (!fallback || fallback === primary) return primary;
+  const up = (agentHost: string) =>
+    lanHealth({ ...settings, agentHost }, HOST_PROBE_MS).catch(() => false);
+  if (await up(primary)) return primary;
+  if (await up(fallback)) return fallback;
+  return primary;
 }
 
 export async function lanFetchDevices(settings: LanSettings): Promise<LanDeviceSnapshot[]> {
@@ -477,7 +519,7 @@ export async function lanCommand(
   }
 
   const token = requireLanToken(settings);
-  const url = `${agentBaseUrl(settings)}/v1/command`;
+  const url = `${agentBaseUrl(withActiveHost(settings))}/v1/command`;
   if (log) appendWsTraffic('out', JSON.stringify({ path: '/v1/command', ...payload }));
   const res = await fetch(url, {
     method: 'POST',
