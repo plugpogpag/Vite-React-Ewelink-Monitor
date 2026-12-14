@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBaht, formatFtRate, formatKwh, formatNumber } from './moneyFormat';
+import { formatBaht, formatFtRate, formatKwh, formatNumber, formatPercent, kwhSharePercent } from './moneyFormat';
 
 describe('formatBaht', () => {
   it('formats pre-rounded baht', () => {
@@ -19,6 +19,23 @@ describe('formatFtRate', () => {
   it('formats Ft rate to 2 decimal places', () => {
     expect(formatFtRate(0.1623)).toBe('0.16');
     expect(formatFtRate(0.2)).toBe('0.20');
+  });
+});
+
+describe('formatPercent', () => {
+  it('formats one decimal place with a percent sign', () => {
+    expect(formatPercent(62.5)).toBe('62.5%');
+    expect(formatPercent(0)).toBe('0.0%');
+  });
+});
+
+describe('kwhSharePercent', () => {
+  it('returns 0 when total is 0', () => {
+    expect(kwhSharePercent(10, 0)).toBe(0);
+  });
+
+  it('returns share of total', () => {
+    expect(kwhSharePercent(60, 100)).toBe(60);
   });
 });
 

@@ -19,13 +19,24 @@ export function bangkokMs(
   day: number,
   hour: number,
   minute: number,
+  second = 0,
 ): number {
-  const iso = `${year}-${pad2(month1to12)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:00${BANGKOK_OFFSET}`;
+  const iso = `${year}-${pad2(month1to12)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:${pad2(second)}${BANGKOK_OFFSET}`;
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) {
     throw new Error(`Invalid Bangkok datetime: ${iso}`);
   }
   return ms;
+}
+
+/** Selected start day at 17:00:00 — first included hour is 17:00-18:00. */
+export function cycleStartMs(year: number, month1to12: number, day: number): number {
+  return bangkokMs(year, month1to12, day, 17, 0, 0);
+}
+
+/** Exclusive end at 17:00:00 — last included hour is 16:00-17:00. */
+export function cycleEndMs(year: number, month1to12: number, day: number): number {
+  return bangkokMs(year, month1to12, day, 17, 0, 0);
 }
 
 function addMonths(year: number, month1to12: number, delta: number): { year: number; month: number } {
@@ -37,21 +48,9 @@ export function buildDefaultCycle(
   anchor: CycleAnchor,
   template: CycleTemplate = DEFAULT_CYCLE_TEMPLATE,
 ): BillingCycle {
-  const startAt = bangkokMs(
-    anchor.year,
-    anchor.month,
-    template.dayOfMonth,
-    template.startHour,
-    template.startMinute,
-  );
+  const startAt = cycleStartMs(anchor.year, anchor.month, template.dayOfMonth);
   const endMonth = addMonths(anchor.year, anchor.month, 1);
-  const endAt = bangkokMs(
-    endMonth.year,
-    endMonth.month,
-    template.dayOfMonth,
-    template.endHour,
-    template.endMinute,
-  );
+  const endAt = cycleEndMs(endMonth.year, endMonth.month, template.dayOfMonth);
   return {
     id: `cycle-${startAt}`,
     startAt,
@@ -60,16 +59,32 @@ export function buildDefaultCycle(
   };
 }
 
+function bangkokYmd(ms: number): { year: number; month: number; day: number } {
+  const shifted = new Date(ms + 7 * 60 * 60 * 1000);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  };
+}
+
+/** Snap cycle instants to 17:00:00 (hour 17:00-18:00 … 16:00-17:00). */
+export function withCycleClockTimes(cycle: BillingCycle): BillingCycle {
+  const s = bangkokYmd(cycle.startAt);
+  const e = bangkokYmd(cycle.endAt);
+  const startAt = cycleStartMs(s.year, s.month, s.day);
+  let endAt = cycleEndMs(e.year, e.month, e.day);
+  if (endAt <= startAt) {
+    endAt += 24 * 60 * 60 * 1000;
+  }
+  if (startAt === cycle.startAt && endAt === cycle.endAt) return cycle;
+  return { ...cycle, id: `cycle-${startAt}`, startAt, endAt };
+}
+
 export function nextCycleFromPrevious(
   prev: BillingCycle,
   template: CycleTemplate = DEFAULT_CYCLE_TEMPLATE,
 ): BillingCycle {
-  // Previous end is day 19 00:00; next start is same calendar day 00:00 → use end month as next start month
-  const endDate = new Date(prev.endAt);
-  // Interpret end instant in +07 by formatting parts from UTC+7 offset
-  const shifted = new Date(prev.endAt + 7 * 60 * 60 * 1000);
-  const year = shifted.getUTCFullYear();
-  const month = shifted.getUTCMonth() + 1;
-  void endDate;
+  const { year, month } = bangkokYmd(prev.endAt);
   return buildDefaultCycle({ year, month }, template);
 }

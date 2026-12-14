@@ -26,3 +26,12 @@ export function formatFtRate(value: number): string {
 export function formatNumber(value: number): string {
   return formatDecimal(value);
 }
+
+/** Share of a total, e.g. 62.5 → `62.5%` */
+export function formatPercent(value: number): string {
+  return `${formatDecimal(value, 1)}%`;
+}
+
+export function kwhSharePercent(kWh: number, totalKWh: number): number {
+  return totalKWh > 0 ? (kWh / totalKWh) * 100 : 0;
+}

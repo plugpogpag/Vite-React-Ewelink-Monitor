@@ -24,8 +24,10 @@ export type CycleTemplate = {
   dayOfMonth: number;
   startHour: number;
   startMinute: number;
+  startSecond?: number;
   endHour: number;
   endMinute: number;
+  endSecond?: number;
 };
 
 export type CycleAnchor = {
@@ -83,10 +85,12 @@ export type BillingReport = {
 
 export const DEFAULT_CYCLE_TEMPLATE: CycleTemplate = {
   dayOfMonth: 19,
-  startHour: 0,
+  startHour: 17,
   startMinute: 0,
-  endHour: 0,
+  startSecond: 0,
+  endHour: 17,
   endMinute: 0,
+  endSecond: 0,
 };
 
 export function currentFtMonthKey(now = new Date()): string {

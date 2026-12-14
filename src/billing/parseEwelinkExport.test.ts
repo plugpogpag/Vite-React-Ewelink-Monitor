@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bangkokMs } from './cycle';
 import { filterPointsFromAnchor, parseEwelinkExportRows } from './parseEwelinkExport';
-import { mergeHourlyAndImportKwh } from './mergeHourlyEnergy';
+import { mergedHistoryRows, mergeHourlyAndImportKwh } from './mergeHourlyEnergy';
 
 describe('parseEwelinkExportRows', () => {
   it('parses eWeLink-style hourly export rows', () => {
@@ -64,5 +64,22 @@ describe('mergeHourlyAndImportKwh', () => {
     });
     expect(merged.kWh).toBeGreaterThan(2);
     expect(merged.source).toBe('hours+import');
+  });
+
+  it('history rows prefer live hours and keep older import hours', () => {
+    const asOf = bangkokMs(2026, 7, 30, 12, 30);
+    const liveHour = bangkokMs(2026, 7, 30, 12, 0);
+    const oldHour = bangkokMs(2026, 6, 1, 8, 0);
+    const rows = mergedHistoryRows({
+      asOfMs: asOf,
+      hourlyKwh: [0.5],
+      importPoints: [
+        { startMs: liveHour, kwh: 9 },
+        { startMs: oldHour, kwh: 1.25 },
+      ],
+      anchorDayMs: bangkokMs(2026, 6, 1, 0, 0),
+    });
+    expect(rows.find((r) => r.startMs === liveHour)?.consumption).toBe(0.5);
+    expect(rows.find((r) => r.startMs === oldHour)?.consumption).toBe(1.25);
   });
 });

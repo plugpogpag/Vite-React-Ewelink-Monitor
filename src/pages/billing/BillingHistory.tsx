@@ -5,7 +5,7 @@ import { mergePerDeviceCosts } from '@/billing/perDeviceCost';
 import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import FilePdfOutlined from '@ant-design/icons/es/icons/FilePdfOutlined';
 import { openPrintReport } from '@/billing/printReport';
-import { formatBaht, formatFtRate, formatKwh } from '@/billing/moneyFormat';
+import { formatBaht, formatFtRate, formatKwh, formatPercent, kwhSharePercent } from '@/billing/moneyFormat';
 import type { BillingCycle, BillingReport } from '@/billing/types';
 import {
   useBillingCyclesQuery,
@@ -261,12 +261,48 @@ export default function BillingHistory() {
                       render: (v: number) => <Text style={mono}>{formatKwh(v)}</Text>,
                     },
                     {
+                      title: '%',
+                      key: 'sharePercent',
+                      align: 'right',
+                      width: 72,
+                      render: (_: unknown, row: { kWh: number }) => (
+                        <Text style={mono}>
+                          {formatPercent(kwhSharePercent(row.kWh, selected.totalKWh))}
+                        </Text>
+                      ),
+                    },
+                    {
                       title: 'ค่าไฟ (บาท)',
                       dataIndex: 'amountBaht',
                       align: 'right',
                       render: (v: number) => <Text style={mono}>{formatBaht(v)}</Text>,
                     },
                   ]}
+                  summary={() => (
+                    <Table.Summary>
+                      <Table.Summary.Row>
+                        <Table.Summary.Cell index={0}>
+                          <Text strong>รวม</Text>
+                        </Table.Summary.Cell>
+                        <Table.Summary.Cell index={1} />
+                        <Table.Summary.Cell index={2} align="right">
+                          <Text strong style={mono}>
+                            {formatKwh(selected.totalKWh)}
+                          </Text>
+                        </Table.Summary.Cell>
+                        <Table.Summary.Cell index={3} align="right">
+                          <Text strong style={mono}>
+                            {formatPercent(selected.totalKWh > 0 ? 100 : 0)}
+                          </Text>
+                        </Table.Summary.Cell>
+                        <Table.Summary.Cell index={4} align="right">
+                          <Text strong style={mono}>
+                            {formatBaht(selected.breakdown.grandTotal)}
+                          </Text>
+                        </Table.Summary.Cell>
+                      </Table.Summary.Row>
+                    </Table.Summary>
+                  )}
                 />,
               )}
             </div>
@@ -291,6 +327,17 @@ export default function BillingHistory() {
                       render: (v: number) => <Text style={mono}>{formatKwh(v)}</Text>,
                     },
                     {
+                      title: '%',
+                      key: 'sharePercent',
+                      align: 'right',
+                      width: 72,
+                      render: (_: unknown, row: { kWh: number }) => (
+                        <Text style={mono}>
+                          {formatPercent(kwhSharePercent(row.kWh, selected.totalKWh))}
+                        </Text>
+                      ),
+                    },
+                    {
                       title: 'บาท/หน่วย',
                       dataIndex: 'rateBahtPerKwh',
                       align: 'right',
@@ -305,6 +352,41 @@ export default function BillingHistory() {
                       render: (v: number) => <Text style={mono}>{formatBaht(v)}</Text>,
                     },
                   ]}
+                  summary={() => {
+                    const energyKWh = selected.breakdown.energyLines.reduce(
+                      (sum, row) => sum + row.kWh,
+                      0,
+                    );
+                    const energyBaht = selected.breakdown.energyLines.reduce(
+                      (sum, row) => sum + row.amountBaht,
+                      0,
+                    );
+                    return (
+                      <Table.Summary>
+                        <Table.Summary.Row>
+                          <Table.Summary.Cell index={0}>
+                            <Text strong>รวม</Text>
+                          </Table.Summary.Cell>
+                          <Table.Summary.Cell index={1} align="right">
+                            <Text strong style={mono}>
+                              {formatKwh(energyKWh)}
+                            </Text>
+                          </Table.Summary.Cell>
+                          <Table.Summary.Cell index={2} align="right">
+                            <Text strong style={mono}>
+                              {formatPercent(energyKWh > 0 ? 100 : 0)}
+                            </Text>
+                          </Table.Summary.Cell>
+                          <Table.Summary.Cell index={3} />
+                          <Table.Summary.Cell index={4} align="right">
+                            <Text strong style={mono}>
+                              {formatBaht(energyBaht)}
+                            </Text>
+                          </Table.Summary.Cell>
+                        </Table.Summary.Row>
+                      </Table.Summary>
+                    );
+                  }}
                 />,
               )}
             </div>

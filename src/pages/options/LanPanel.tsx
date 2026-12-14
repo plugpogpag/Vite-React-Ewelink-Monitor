@@ -296,7 +296,7 @@ export default function LanPanel() {
                   },
                 },
               ]}
-              extra="เช่น 127.0.0.1 หรือ 192.168.1.50 (Raspberry Pi)"
+              extra="เช่น 127.0.0.1"
             >
               <Input placeholder={DEFAULT_LAN_HOST} autoComplete="off" />
             </Form.Item>

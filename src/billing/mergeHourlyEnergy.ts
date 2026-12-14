@@ -1,6 +1,6 @@
 import { d, roundKwh } from './money';
 import type { ExportHourPoint } from './parseEwelinkExport';
-import { buildHoursKwhRows } from './hoursKwhRows';
+import { buildHoursKwhRows, toHoursKwhRow, type HoursKwhRow } from './hoursKwhRows';
 import { hourlyBufferStartMs } from './combineEnergy';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -56,6 +56,18 @@ export function buildMergedHourMap(options: {
     if (bufferStart == null || t >= bufferStart) merged.set(t, v);
   }
   return merged;
+}
+
+/** Oldest → newest rows. Live hours win inside the device buffer; import fills the rest. */
+export function mergedHistoryRows(options: {
+  hourlyKwh?: number[];
+  importPoints?: ExportHourPoint[];
+  asOfMs?: number;
+  anchorDayMs?: number;
+}): HoursKwhRow[] {
+  return Array.from(buildMergedHourMap(options).entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([startMs, kwh]) => toHoursKwhRow(startMs, kwh));
 }
 
 /**

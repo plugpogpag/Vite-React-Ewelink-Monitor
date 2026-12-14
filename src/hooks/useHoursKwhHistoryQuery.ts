@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { requestHoursKwh } from '@/utils/api';
+import { getEnergyImportForDevice } from '@/billing/energyImportStore';
+import { mergedHistoryRows } from '@/billing/mergeHourlyEnergy';
 import { parseHoursKwhData } from '@/billing/parseHoursKwh';
-import { buildHoursKwhRows, getHoursKwhEndIndex } from '@/billing/hoursKwhRows';
+import { getHoursKwhEndIndex } from '@/billing/hoursKwhRows';
 import type { DeviceHourSeries } from '@/billing/energyHistoryPivot';
 import { queryKeys } from './queryKeys';
 
@@ -31,51 +33,69 @@ type Meter = {
 
 type FetchInput = {
   meters: Meter[];
-  rangeStartMs: number;
 };
 
 type FetchResult = {
   series: DeviceHourSeries[];
   fetchedAt: number;
+  warnings: string[];
 };
 
 export function useHoursKwhHistoryMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ meters, rangeStartMs }: FetchInput): Promise<FetchResult> => {
+    mutationFn: async ({ meters }: FetchInput): Promise<FetchResult> => {
       const asOf = Date.now();
       const asOfHourMs = Math.floor(asOf / HOUR_MS) * HOUR_MS;
       const series: DeviceHourSeries[] = [];
+      const warnings: string[] = [];
+      const end = getHoursKwhEndIndex(0, asOf);
 
       for (let i = 0; i < meters.length; i += 1) {
         const meter = meters[i]!;
-        const end = getHoursKwhEndIndex(rangeStartMs, asOf);
+        let hourlyKwh: number[] = [];
+        let liveMissing = !meter.apikey;
 
-        const payload = await queryClient.fetchQuery({
-          queryKey: queryKeys.hoursKwh(meter.id, rangeStartMs, asOfHourMs),
-          queryFn: async () => {
-            return requestHoursKwh(meter.id, meter.apikey, { start: 0, end });
-          },
-          staleTime: 60_000,
-        });
-
-        const hex = extractNestedString(payload, 'hoursKwhData');
-        if (!hex) {
-          throw new Error(`${meter.name}: อุปกรณ์ไม่คืน hoursKwhData`);
+        if (meter.apikey) {
+          try {
+            const payload = await queryClient.fetchQuery({
+              queryKey: queryKeys.hoursKwh(meter.id, 0, asOfHourMs),
+              queryFn: async () => {
+                return requestHoursKwh(meter.id, meter.apikey, { start: 0, end });
+              },
+              staleTime: 60_000,
+            });
+            const hex = extractNestedString(payload, 'hoursKwhData');
+            if (hex) hourlyKwh = parseHoursKwhData(hex);
+            else liveMissing = true;
+          } catch {
+            liveMissing = true;
+          }
         }
 
-        series.push({
-          deviceId: meter.id,
-          rows: buildHoursKwhRows(parseHoursKwhData(hex), asOf),
+        const energyImport = await getEnergyImportForDevice(meter.id);
+        const rows = mergedHistoryRows({
+          hourlyKwh,
+          importPoints: energyImport?.points ?? [],
+          asOfMs: asOf,
+          anchorDayMs: energyImport?.anchorDayMs,
         });
+        if (rows.length === 0) {
+          throw new Error(`${meter.name}: ไม่มีประวัติหน่วย — ลองนำเข้าไฟล์จาก eWeLink Web`);
+        }
+        if (liveMissing) {
+          warnings.push(`${meter.name}: มิเตอร์ไม่คืนประวัติ ใช้ไฟล์ที่นำเข้าแทน`);
+        }
+
+        series.push({ deviceId: meter.id, rows });
 
         if (i < meters.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, FETCH_GAP_MS));
         }
       }
 
-      return { series, fetchedAt: asOf };
+      return { series, fetchedAt: asOf, warnings };
     },
   });
 }

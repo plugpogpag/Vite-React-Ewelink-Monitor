@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Alert, Card, Space, Typography, message } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
-import { buildDefaultCycle } from '@/billing/cycle';
+import { buildDefaultCycle, withCycleClockTimes } from '@/billing/cycle';
 import { formatBaht, formatFtRate, formatKwh } from '@/billing/moneyFormat';
 import { ensureFtForMonth } from '@/billing/ensureFt';
 import { runBillingForCycle } from '@/billing/runBilling';
 import { defaultBillingProfile, listCycles, upsertCycle } from '@/billing/store';
 import type { BillingCycle, BillingProfile } from '@/billing/types';
-import { tariffNeedsDemand } from '@/billing/types';
+import { DEFAULT_CYCLE_TEMPLATE, tariffNeedsDemand } from '@/billing/types';
 import { useAuthStatusQuery, useFamiliesQuery } from '@/hooks/useAuthQuery';
 import { useDevicesQuery } from '@/hooks/useDevicesQuery';
 import {
@@ -33,6 +33,16 @@ function defaultPendingCycle(profile: BillingProfile): BillingCycle {
     { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 },
     profile.template,
   );
+}
+
+function withClockTemplate(profile: BillingProfile): BillingProfile {
+  return {
+    ...profile,
+    template: {
+      ...DEFAULT_CYCLE_TEMPLATE,
+      dayOfMonth: profile.template.dayOfMonth,
+    },
+  };
 }
 
 /** Persist the edited pending cycle (exact start/end), replacing a shifted pending id if needed. */
@@ -72,7 +82,10 @@ export default function BillingSettings() {
   const [syncedPendingCycle, setSyncedPendingCycle] = useState(storedPendingCycle);
   const [syncedProfileForCycle, setSyncedProfileForCycle] = useState(storedProfile);
 
-  const pendingCycle = draftCycle ?? storedPendingCycle;
+  const pendingCycle = useMemo(() => {
+    const raw = draftCycle ?? storedPendingCycle;
+    return raw ? withCycleClockTimes(raw) : null;
+  }, [draftCycle, storedPendingCycle]);
 
   const devices = useMemo(
     () =>
@@ -141,8 +154,8 @@ export default function BillingSettings() {
       }
 
       const cycle =
-        draftCycle ?? storedPendingCycle ?? defaultPendingCycle(profile);
-      await profileMutation.mutateAsync(profile);
+        pendingCycle ?? withCycleClockTimes(defaultPendingCycle(profile));
+      await profileMutation.mutateAsync(withClockTemplate(profile));
       const target = await syncPendingCycle(cycle);
       invalidateBillingData(queryClient);
       const report = await runBillingForCycle(target);
@@ -169,9 +182,8 @@ export default function BillingSettings() {
         const monthKey = billingFtMonthKey(profile, pendingCycle);
         await ensureFtForMonth(monthKey, profile.tariffId, profile);
       }
-      const cycle =
-        draftCycle ?? storedPendingCycle ?? defaultPendingCycle(profile);
-      await profileMutation.mutateAsync(profile);
+      const cycle = pendingCycle ?? withCycleClockTimes(defaultPendingCycle(profile));
+      await profileMutation.mutateAsync(withClockTemplate(profile));
       await syncPendingCycle(cycle);
       invalidateBillingData(queryClient);
       message.success('บันทึกโปรไฟล์บิลแล้ว');

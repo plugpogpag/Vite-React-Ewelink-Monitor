@@ -22,9 +22,10 @@ import {
   type PivotedHistoryRow,
 } from '@/billing/energyHistoryPivot';
 import { computeEnergyHistoryStats } from '@/billing/energyHistoryStats';
-import { hoursKwhHistoryDayBounds } from '@/billing/hoursKwhRows';
+import { filterHoursKwhRowsByRange } from '@/billing/hoursKwhRows';
 import { bangkokMs } from '@/billing/cycle';
 import { formatKwh } from '@/billing/moneyFormat';
+import { bangkokDayjs } from '@/utils/dateFormat';
 import { useAuthStatusQuery, useFamiliesQuery } from '@/hooks/useAuthQuery';
 import { useDevicesQuery } from '@/hooks/useDevicesQuery';
 import { useHoursKwhHistoryMutation } from '@/hooks/useHoursKwhHistoryQuery';
@@ -41,42 +42,68 @@ type ViewMode = 'day' | 'hour';
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 const EMPTY_SERIES: DeviceHourSeries[] = [];
 
 function startOfSelectedDayMs(d: Dayjs): number {
   return bangkokMs(d.year(), d.month() + 1, d.date(), 0, 0);
 }
 
+function selectedHourMs(d: Dayjs): number {
+  return bangkokMs(d.year(), d.month() + 1, d.date(), d.hour(), 0);
+}
+
+/** Inclusive end hour → half-open [start, endHour + 1h). */
+function hourWindow(range: [Dayjs, Dayjs]): { startAt: number; endAt: number } {
+  const startAt = selectedHourMs(range[0]);
+  const endAt = selectedHourMs(range[1]) + HOUR_MS;
+  return { startAt, endAt: endAt > startAt ? endAt : startAt + HOUR_MS };
+}
+
+function maxSelectableDay(): Dayjs {
+  return bangkokDayjs(Date.now()).startOf('day');
+}
+
+function maxSelectableHour(): Dayjs {
+  return bangkokDayjs(Date.now()).startOf('hour');
+}
+
 function defaultRange(): [Dayjs, Dayjs] {
-  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
-  const start = maxDay.subtract(29, 'day');
-  return [start.isBefore(minDay, 'day') ? minDay : start, maxDay];
+  const end = maxSelectableHour();
+  return [end.startOf('day').subtract(29, 'day'), end];
 }
 
 function lastNDaysRange(n: number): [Dayjs, Dayjs] {
-  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
-  const start = maxDay.subtract(n - 1, 'day');
-  return [start.isBefore(minDay, 'day') ? minDay : start, maxDay];
+  const end = maxSelectableHour();
+  return [end.startOf('day').subtract(n - 1, 'day'), end];
 }
 
 function clampSelectedRange(value: [Dayjs, Dayjs] | null): [Dayjs, Dayjs] | null {
   if (!value?.[0] || !value[1]) return value;
-  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
-  let start = value[0];
-  let end = value[1];
-  if (start.isBefore(minDay, 'day')) start = minDay;
-  if (end.isBefore(minDay, 'day')) end = minDay;
-  if (start.isAfter(maxDay, 'day')) start = maxDay;
-  if (end.isAfter(maxDay, 'day')) end = maxDay;
-  if (end.isBefore(start, 'day')) end = start;
+  const maxAt = maxSelectableHour();
+  let start = value[0].minute(0).second(0).millisecond(0);
+  let end = value[1].minute(0).second(0).millisecond(0);
+  if (start.isAfter(maxAt)) start = maxAt;
+  if (end.isAfter(maxAt)) end = maxAt;
+  if (end.isBefore(start)) end = start;
   return [start, end];
 }
 
 function isHistoryDaySelectable(current: Dayjs): boolean {
-  const { minDay, maxDay } = hoursKwhHistoryDayBounds();
-  const day = current.startOf('day');
-  return !day.isBefore(minDay, 'day') && !day.isAfter(maxDay, 'day');
+  return !current.startOf('day').isAfter(maxSelectableDay(), 'day');
+}
+
+function disabledHistoryHours(date: Dayjs | null): { disabledHours: () => number[] } {
+  const maxAt = maxSelectableHour();
+  if (!date || date.startOf('day').isBefore(maxAt, 'day')) return { disabledHours: () => [] };
+  const maxHour = maxAt.hour();
+  return {
+    disabledHours: () => {
+      const hours: number[] = [];
+      for (let h = maxHour + 1; h < 24; h += 1) hours.push(h);
+      return hours;
+    },
+  };
 }
 
 export default function DailyKwhPanel() {
@@ -121,15 +148,27 @@ export default function DailyKwhPanel() {
     setDeviceIds([singleMeterId]);
   }
 
+  const windowedSeries = useMemo((): DeviceHourSeries[] => {
+    if (!range?.[0] || !range[1] || series.length === 0) return EMPTY_SERIES;
+    const { startAt, endAt } = hourWindow(range);
+    return series.map((s) => ({
+      deviceId: s.deviceId,
+      rows: filterHoursKwhRowsByRange(s.rows, startAt, endAt),
+    }));
+  }, [series, range]);
+
   const rows = useMemo((): PivotedHistoryRow[] => {
-    if (!range?.[0] || !range[1] || series.length === 0) return [];
-    const rangeStart = startOfSelectedDayMs(range[0]);
-    const rangeEndDay = startOfSelectedDayMs(range[1]);
+    if (!range?.[0] || !range[1] || windowedSeries.length === 0) return [];
+    const { startAt, endAt } = hourWindow(range);
     if (viewMode === 'hour') {
-      return pivotHourlyHistory(series, rangeStart, rangeEndDay + DAY_MS);
+      return pivotHourlyHistory(windowedSeries, startAt, endAt);
     }
-    return pivotDailyHistoryFromHourly(series, rangeStart, rangeEndDay);
-  }, [series, range, viewMode]);
+    return pivotDailyHistoryFromHourly(
+      windowedSeries,
+      startOfSelectedDayMs(range[0]),
+      startOfSelectedDayMs(range[1]),
+    );
+  }, [windowedSeries, range, viewMode]);
 
   const rowsResetKey = useMemo(
     () =>
@@ -163,7 +202,6 @@ export default function DailyKwhPanel() {
   };
 
   const onRangeChange = (value: [Dayjs, Dayjs] | null) => {
-    mutation.reset();
     setRange(clampSelectedRange(value));
   };
 
@@ -173,29 +211,26 @@ export default function DailyKwhPanel() {
       return;
     }
     if (!range?.[0] || !range[1]) {
-      message.warning('เลือกช่วงวันก่อน');
+      message.warning('เลือกช่วงเวลาก่อน');
       return;
     }
 
     const selected = deviceIds
       .map((id) => meters.find((m) => m.id === id))
       .filter((m): m is (typeof meters)[number] => Boolean(m));
-    const missingKey = selected.find((m) => !m.apikey);
-    if (missingKey) {
-      message.error(`ไม่พบ apikey ของ ${missingKey.name} — รีเฟรชรายการอุปกรณ์แล้วลองใหม่`);
-      return;
-    }
     if (selected.length === 0) {
       message.warning('เลือกมิเตอร์ก่อน');
       return;
     }
 
-    const rangeStart = startOfSelectedDayMs(range[0]);
-
     mutation.mutate(
-      { meters: selected, rangeStartMs: rangeStart },
+      { meters: selected },
       {
         onSuccess: (data) => {
+          if (data.warnings.length > 0) {
+            message.warning(data.warnings.join(' · '));
+            return;
+          }
           message.success(`ดึงข้อมูล ${data.series.length} มิเตอร์แล้ว`);
         },
         onError: (err) => {
@@ -257,8 +292,8 @@ export default function DailyKwhPanel() {
         <Alert
           type="info"
           showIcon
-          message="ดูหน่วยรายวันหรือรายชั่วโมง — เลือกได้หลายมิเตอร์พร้อมกัน"
-          description="POWCT เก็บรายชั่วโมงย้อนหลังได้ประมาณ 31 วัน — โหมดรายวันรวมจากชั่วโมง"
+          message="ดูหน่วยรายวันหรือรายชั่วโมง — เลือกมิเตอร์และช่วงเวลาได้อิสระ"
+          description="ข้อมูลสดจากมิเตอร์ประมาณ 31 วัน วันที่เก่ากว่านั้นมาจากไฟล์ที่นำเข้า ช่วงที่ซ้อนกันใช้ค่าจากมิเตอร์"
         />
 
         {!authenticated ? (
@@ -301,17 +336,19 @@ export default function DailyKwhPanel() {
           </div>
           <div>
             <Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
-              ช่วงวัน
+              ช่วงเวลา
             </Text>
             <RangePicker
               locale={beDatePickerLocale}
               value={range}
               onChange={(v) => onRangeChange(v as [Dayjs, Dayjs] | null)}
               allowClear={false}
+              showTime={{ format: 'HH:00', showMinute: false, showSecond: false }}
+              format="BBBB-MM-DD HH:00"
               disabled={mutation.isPending}
-              minDate={hoursKwhHistoryDayBounds().minDay}
-              maxDate={hoursKwhHistoryDayBounds().maxDay}
+              maxDate={maxSelectableDay().endOf('day')}
               disabledDate={(current) => !current || !isHistoryDaySelectable(current)}
+              disabledTime={(date) => disabledHistoryHours(date)}
               presets={[
                 { label: '7 วัน', value: lastNDaysRange(7) },
                 { label: '30 วัน', value: lastNDaysRange(30) },
@@ -334,7 +371,7 @@ export default function DailyKwhPanel() {
         ) : null}
 
         {fetchedAt == null && authenticated && meters.length > 0 ? (
-          <Text type="secondary">เลือกมิเตอร์และช่วงวัน แล้วกดดึงข้อมูล</Text>
+          <Text type="secondary">เลือกมิเตอร์และช่วงเวลา แล้วกดดึงข้อมูล</Text>
         ) : null}
 
         {rows.length > 0 && range ? (
@@ -409,7 +446,7 @@ export default function DailyKwhPanel() {
             >
               <EnergyHistoryChart
                 rows={rows}
-                series={series}
+                series={windowedSeries}
                 rangeStartDayMs={startOfSelectedDayMs(range[0])}
                 rangeEndDayMs={startOfSelectedDayMs(range[1])}
                 deviceIds={deviceIdsInSeries}

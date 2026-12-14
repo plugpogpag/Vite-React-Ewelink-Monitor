@@ -7,9 +7,9 @@ export function bangkokDayjs(ms: number) {
   return dayjs(ms).utcOffset(BANGKOK_OFFSET_MIN);
 }
 
-/** `D MMM BBBB HH:mm` — รูปแบบเดียวกับ Time-Sheet extension */
+/** `D MMM BBBB HH:mm:ss` — รอบบิลครึ่งเปิด 17:00 (ชั่วโมง 17:00-18:00 ถึง 16:00-17:00) */
 export function formatBangkokDateTime(ms: number): string {
-  return bangkokDayjs(ms).format('D MMM BBBB HH:mm');
+  return bangkokDayjs(ms).format('D MMM BBBB HH:mm:ss');
 }
 
 export function formatBangkokRange(startAt: number, endAt: number): string {

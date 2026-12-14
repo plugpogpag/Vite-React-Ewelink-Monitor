@@ -22,7 +22,16 @@ export async function getBillingProfile(): Promise<BillingProfile> {
   return {
     ...defaultBillingProfile(),
     ...stored,
-    template: { ...DEFAULT_CYCLE_TEMPLATE, ...stored.template },
+    template: {
+      ...DEFAULT_CYCLE_TEMPLATE,
+      ...stored.template,
+      startHour: DEFAULT_CYCLE_TEMPLATE.startHour,
+      startMinute: DEFAULT_CYCLE_TEMPLATE.startMinute,
+      startSecond: DEFAULT_CYCLE_TEMPLATE.startSecond,
+      endHour: DEFAULT_CYCLE_TEMPLATE.endHour,
+      endMinute: DEFAULT_CYCLE_TEMPLATE.endMinute,
+      endSecond: DEFAULT_CYCLE_TEMPLATE.endSecond,
+    },
   };
 }
 

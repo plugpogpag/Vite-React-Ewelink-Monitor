@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Button, Table, Typography } from 'antd';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { loadPrintPayload, type PrintableReport } from '@/billing/printReport';
-import { formatBaht, formatFtRate, formatKwh } from '@/billing/moneyFormat';
+import { formatBaht, formatFtRate, formatKwh, formatPercent, kwhSharePercent } from '@/billing/moneyFormat';
 import { formatMonthKeyBE } from '@/utils/dateFormat';
 import '@/theme/dayjs';
 import '@fontsource/noto-sans-thai/thai-400.css';
@@ -59,10 +59,17 @@ function PrintApp() {
             render: (name: string | undefined, row) => name ?? row.deviceId,
           },
           {
-            title: 'kWh',
+            title: 'หน่วย (kWh)',
             dataIndex: 'kWh',
             align: 'right',
             render: (v: number) => formatKwh(v),
+          },
+          {
+            title: '%',
+            key: 'sharePercent',
+            align: 'right',
+            render: (_: unknown, row: { kWh: number }) =>
+              formatPercent(kwhSharePercent(row.kWh, report.totalKWh)),
           },
           {
             title: 'ค่าไฟ (บาท)',
@@ -71,6 +78,24 @@ function PrintApp() {
             render: (v: number | undefined) => (v != null ? formatBaht(v) : '—'),
           },
         ]}
+        summary={() => (
+          <Table.Summary>
+            <Table.Summary.Row>
+              <Table.Summary.Cell index={0}>
+                <Text strong>รวม</Text>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={1} align="right">
+                <Text strong>{formatKwh(report.totalKWh)}</Text>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={2} align="right">
+                <Text strong>{formatPercent(report.totalKWh > 0 ? 100 : 0)}</Text>
+              </Table.Summary.Cell>
+              <Table.Summary.Cell index={3} align="right">
+                <Text strong>{formatBaht(report.grandTotal)}</Text>
+              </Table.Summary.Cell>
+            </Table.Summary.Row>
+          </Table.Summary>
+        )}
       />
 
       <Title level={5}>ค่าพลังงานรายขั้น</Title>
@@ -81,10 +106,55 @@ function PrintApp() {
         dataSource={report.energyLines}
         columns={[
           { title: 'รายการ', dataIndex: 'label' },
-          { title: 'หน่วย', dataIndex: 'kWh', render: (v: number) => formatKwh(v) },
-          { title: 'บาท/หน่วย', dataIndex: 'rateBahtPerKwh', render: (v: number) => formatFtRate(v) },
-          { title: 'บาท', dataIndex: 'amountBaht', render: (v: number) => formatBaht(v) },
+          {
+            title: 'หน่วย',
+            dataIndex: 'kWh',
+            align: 'right',
+            render: (v: number) => formatKwh(v),
+          },
+          {
+            title: '%',
+            key: 'sharePercent',
+            align: 'right',
+            render: (_: unknown, row: { kWh: number }) =>
+              formatPercent(kwhSharePercent(row.kWh, report.totalKWh)),
+          },
+          {
+            title: 'บาท/หน่วย',
+            dataIndex: 'rateBahtPerKwh',
+            align: 'right',
+            render: (v: number) => formatFtRate(v),
+          },
+          {
+            title: 'บาท',
+            dataIndex: 'amountBaht',
+            align: 'right',
+            render: (v: number) => formatBaht(v),
+          },
         ]}
+        summary={() => {
+          const energyKWh = report.energyLines.reduce((sum, row) => sum + row.kWh, 0);
+          const energyBaht = report.energyLines.reduce((sum, row) => sum + row.amountBaht, 0);
+          return (
+            <Table.Summary>
+              <Table.Summary.Row>
+                <Table.Summary.Cell index={0}>
+                  <Text strong>รวม</Text>
+                </Table.Summary.Cell>
+                <Table.Summary.Cell index={1} align="right">
+                  <Text strong>{formatKwh(energyKWh)}</Text>
+                </Table.Summary.Cell>
+                <Table.Summary.Cell index={2} align="right">
+                  <Text strong>{formatPercent(energyKWh > 0 ? 100 : 0)}</Text>
+                </Table.Summary.Cell>
+                <Table.Summary.Cell index={3} />
+                <Table.Summary.Cell index={4} align="right">
+                  <Text strong>{formatBaht(energyBaht)}</Text>
+                </Table.Summary.Cell>
+              </Table.Summary.Row>
+            </Table.Summary>
+          );
+        }}
       />
 
       <Paragraph style={{ marginTop: 16 }}>
