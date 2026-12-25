@@ -52,13 +52,13 @@ export default function AboutPanel() {
                   </Tag>
                 ) : null}
               </div>
-              <ul style={{ margin: 0, paddingLeft: 20 }}>
+              <ol style={{ margin: 0, paddingLeft: 24, listStyle: 'decimal' }}>
                 {note.highlights.map((item) => (
                   <li key={item} style={{ padding: '4px 0' }}>
                     <Text>{item}</Text>
                   </li>
                 ))}
-              </ul>
+              </ol>
             </Space>
           </Card>
         );

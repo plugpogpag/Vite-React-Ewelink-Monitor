@@ -124,3 +124,41 @@ it('does not hold a command to send later when the browser is offline', async ()
     onlineManager.setOnline(true);
   }
 });
+
+const four = (first: string, second: string) => ({
+  switches: [first, second, 'off', 'off'].map((state, i) => ({ outlet: i, switch: state })),
+});
+
+function wallSwitch(uiid: number | undefined, params: Record<string, unknown>) {
+  const device = meter({});
+  Object.assign(device.itemData, { productModel: 'M5', extra: uiid === undefined ? undefined : { uiid }, params });
+  return device;
+}
+
+it('switches one gang of a 2-gang switch and leaves the other alone', async () => {
+  renderWithProviders(<DeviceCard device={wallSwitch(161, four('off', 'on'))} statusDeviceIds={[]} source="cloud" />);
+  expect(screen.getAllByRole('switch')).toHaveLength(2);
+  expect(screen.getByRole('switch', { name: 'สวิตช์ Plug ช่อง 1' })).not.toBeChecked();
+  const second = screen.getByRole('switch', { name: 'สวิตช์ Plug ช่อง 2' });
+  expect(second).toBeChecked();
+
+  fireEvent.click(second);
+  expect(await screen.findByText(/ปิดช่อง 2\?/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'ปิดสวิตช์' }));
+  await waitFor(() =>
+    expect(sendEwelinkDeviceUpdate).toHaveBeenCalledWith({
+      deviceId: 'd1',
+      deviceApikey: 'k',
+      params: { switches: [{ outlet: 1, switch: 'off' }] },
+    }),
+  );
+});
+
+it.each([
+  ['1-gang padded to 4 by the cloud', 160, four('off', 'off'), 1],
+  ['unknown model', 9999, four('off', 'off'), 1],
+  ['no uiid, 2 outlets from LAN', undefined, { switches: four('off', 'off').switches.slice(0, 2) }, 2],
+])('shows the real number of switches: %s', (_name, uiid, params, count) => {
+  renderWithProviders(<DeviceCard device={wallSwitch(uiid, params)} statusDeviceIds={[]} source="cloud" />);
+  expect(screen.getAllByRole('switch')).toHaveLength(count);
+});

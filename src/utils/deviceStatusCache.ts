@@ -9,16 +9,19 @@ import {
 import { queryKeys } from '@/hooks/queryKeys';
 
 const TOGGLE_GUARD_MS = 8_000;
-const recentSwitchToggles = new Map<string, { on: boolean; until: number }>();
+/** ต่ออุปกรณ์ แยกตามช่อง (undefined = ทั้งตัว) */
+const recentSwitchToggles = new Map<string, Map<number | undefined, { on: boolean; until: number }>>();
 /** Last applied WS `d_seq` per device — survives deviceStatuses query-key remounts. */
 const lastAppliedDeviceSeq = new Map<string, string>();
 
-export function markRecentSwitchToggle(deviceId: string, on: boolean) {
-  recentSwitchToggles.set(deviceId, { on, until: Date.now() + TOGGLE_GUARD_MS });
+export function markRecentSwitchToggle(deviceId: string, on: boolean, outlet?: number) {
+  const guards = recentSwitchToggles.get(deviceId) ?? new Map();
+  guards.set(outlet, { on, until: Date.now() + TOGGLE_GUARD_MS });
+  recentSwitchToggles.set(deviceId, guards);
 }
 
-export function clearRecentSwitchToggle(deviceId: string) {
-  recentSwitchToggles.delete(deviceId);
+export function clearRecentSwitchToggle(deviceId: string, outlet?: number) {
+  recentSwitchToggles.get(deviceId)?.delete(outlet);
 }
 
 /** Test helper — wipe device-scoped d_seq memory. */
@@ -42,20 +45,17 @@ export function mergeServerDeviceStatus(
   const withDSeq = (row: EwelinkDeviceStatus): EwelinkDeviceStatus =>
     cached.dSeq !== undefined ? { ...row, dSeq: cached.dSeq } : row;
 
-  const guard = recentSwitchToggles.get(deviceId);
-  if (guard && Date.now() < guard.until) {
-    const serverOn = readSwitchOn(server.params ?? {});
-    if (serverOn !== null && serverOn !== guard.on) {
-      return withDSeq({
-        ...server,
-        params: mergeSwitchParams(server.params ?? cached.params ?? {}, guard.on),
-      });
+  const guards = recentSwitchToggles.get(deviceId);
+  let params = server.params;
+  for (const [outlet, guard] of guards ?? []) {
+    const serverOn = readSwitchOn(server.params ?? {}, outlet);
+    if (Date.now() < guard.until && serverOn !== null && serverOn !== guard.on) {
+      params = mergeSwitchParams(params, guard.on, outlet);
+    } else {
+      guards?.delete(outlet);
     }
-    recentSwitchToggles.delete(deviceId);
-  } else if (guard) {
-    recentSwitchToggles.delete(deviceId);
   }
-  return withDSeq(server);
+  return withDSeq(params === server.params ? server : { ...server, params });
 }
 
 export function patchDeviceInStatusCaches(
@@ -107,11 +107,10 @@ export function applyDeviceStatusPush(
     let params = row.params;
     if (patch.params) {
       params = mergeParamsFromPush(row.params ?? {}, patch.params);
-      const guard = recentSwitchToggles.get(deviceId);
-      if (guard && Date.now() < guard.until) {
-        const pushOn = readSwitchOn(patch.params);
-        if (pushOn !== null && pushOn !== guard.on) {
-          params = mergeSwitchParams(params, guard.on);
+      for (const [outlet, guard] of recentSwitchToggles.get(deviceId) ?? []) {
+        const pushOn = readSwitchOn(patch.params, outlet);
+        if (Date.now() < guard.until && pushOn !== null && pushOn !== guard.on) {
+          params = mergeSwitchParams(params, guard.on, outlet);
         }
       }
     }
@@ -134,13 +133,15 @@ export function patchSwitchInStatusCaches(
   deviceId: string,
   currentParams: Record<string, unknown>,
   nextOn: boolean,
+  outlet?: number,
 ) {
-  markRecentSwitchToggle(deviceId, nextOn);
+  markRecentSwitchToggle(deviceId, nextOn, outlet);
   patchDeviceInStatusCaches(queryClient, deviceId, (row) => ({
     ...row,
     params: mergeSwitchParams(
       resolveSwitchControlParams(row.params, currentParams),
       nextOn,
+      outlet,
     ),
   }));
 }

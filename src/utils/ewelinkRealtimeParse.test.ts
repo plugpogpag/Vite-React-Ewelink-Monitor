@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { isReplyToCommand,
   isAuthHandshakeReply,
   parseDevicePushMessage,
 } from '@/utils/ewelinkRealtimeParse';
@@ -84,5 +84,27 @@ describe('isAuthHandshakeReply', () => {
 
   it('ignores device updates', () => {
     expect(isAuthHandshakeReply({ action: 'update', deviceid: 'x' })).toBe(false);
+  });
+});
+
+describe('isReplyToCommand', () => {
+  const command = { sequence: '2', deviceId: 'd1', params: { switches: [{ outlet: 1, switch: 'on' }] } };
+  const sent = new Set(['1', '2']);
+  const report = (first: string, second: string) => ({
+    deviceid: 'd1',
+    params: { switches: [{ outlet: 0, switch: first }, { outlet: 1, switch: second }] },
+  });
+
+  it.each([
+    ['its own ack', { sequence: '2', deviceid: 'd1', error: 0 }, true],
+    ['the ack of the other gang', { sequence: '1', deviceid: 'd1', error: 0 }, false],
+    ['the refusal of the other gang', { sequence: '1', deviceid: 'd1', error: 504 }, false],
+    ['a refusal without a sequence', { deviceid: 'd1', error: 504 }, true],
+    ['a report before this gang changed', report('on', 'off'), false],
+    ['a report after this gang changed', report('on', 'on'), true],
+    ['a power reading', { deviceid: 'd1', params: { power: 5 } }, false],
+    ['another device', { ...report('on', 'on'), deviceid: 'd2' }, false],
+  ])('%s', (_name, msg, expected) => {
+    expect(isReplyToCommand(msg, command, sent)).toBe(expected);
   });
 });
