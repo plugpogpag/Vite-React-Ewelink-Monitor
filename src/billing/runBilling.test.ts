@@ -119,13 +119,14 @@ it('holds an ended cycle until the plug file covers it, reusing the meter readin
   expect(await listCycles()).toEqual([edited, { ...cycle, status: 'completed' }]);
 });
 
-it('does not overwrite a short cycle that ends in the month it started', async () => {
-  const short = { ...cycle, endAt: bangkokMs(2026, 12, 25, 13, 0) };
+it('starts the next cycle where a short one ended, without overwriting it', async () => {
+  // ย้ายรอบไปจบตรงวันเริ่มเดิม — id เดิมจึงตรงกับ id ของรอบถัดไป
+  const short = { ...cycle, startAt: bangkokMs(2026, 12, 15, 17, 0), endAt: cycle.startAt };
   await upsertCycle(short);
   energyReturns(40);
   await billEndedCycles();
   expect(await listCycles()).toEqual([
-    buildDefaultCycle({ year: 2027, month: 1 }),
+    { ...cycle, id: `${cycle.id}-next` },
     { ...short, status: 'completed' },
   ]);
 });

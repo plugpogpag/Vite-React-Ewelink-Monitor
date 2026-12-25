@@ -64,7 +64,7 @@ export default function CycleTemplateForm({ template: _template, cycle, onChange
       <Text strong>รอบบิล (วันเริ่ม และวันสิ้นสุด)</Text>
       <Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
         รวมชั่วโมง 17:00-18:00 ของวันเริ่ม ถึง 16:00-17:00 ของวันสิ้นสุด ·{' '}
-        {formatDay(snapped.startAt)} → {formatDay(snapped.endAt - 60 * 60 * 1000)}
+        {formatDay(snapped.startAt)} → {formatDay(snapped.endAt)}
       </Text>
 
       <Form.Item label="วันเริ่มรอบ (17:00-18:00)" style={{ marginBottom: 12 }}>
@@ -85,7 +85,7 @@ export default function CycleTemplateForm({ template: _template, cycle, onChange
           allowClear={false}
           locale={beDatePickerLocale}
           format="D MMM BBBB HH:mm:ss"
-          value={bangkokDayjs(snapped.endAt - 60 * 60 * 1000)}
+          value={bangkokDayjs(snapped.endAt)}
           onChange={(d) => {
             if (!d) return;
             emit(snapped.startAt, endOfCycleMs(d));

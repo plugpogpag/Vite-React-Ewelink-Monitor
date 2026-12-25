@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Card, Space, Typography, message } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
-import { buildDefaultCycle, withCycleClockTimes } from '@/billing/cycle';
+import { buildDefaultCycle, editableCycle, withCycleClockTimes } from '@/billing/cycle';
 import { formatBaht, formatFtRate, formatKwh } from '@/billing/moneyFormat';
 import { ensureFtForMonth } from '@/billing/ensureFt';
 import { runBillingForCycle } from '@/billing/runBilling';
@@ -53,6 +53,10 @@ function withClockTemplate(profile: BillingProfile): BillingProfile {
 /** Persist the edited pending cycle (exact start/end), replacing a shifted pending id if needed. */
 async function syncPendingCycle(draft: BillingCycle) {
   const cycles = await listCycles();
+  // หน้านี้อาจยังถือรอบที่เพิ่งถูกปิดเบื้องหลัง
+  if (cycles.some((c) => c.id === draft.id && c.status === 'completed')) {
+    throw new Error('รอบนี้ปิดไปแล้ว — โหลดหน้านี้ใหม่แล้วลองอีกครั้ง');
+  }
   const pending = cycles.find((c) => c.status === 'pending');
   const next = { ...draft, status: 'pending' as const };
 
@@ -75,10 +79,7 @@ export default function BillingSettings() {
   const familyId = families[0]?.id;
   const { data: deviceList = [] } = useDevicesQuery(familyId);
 
-  const storedPendingCycle = useMemo(
-    () => cycles.find((c) => c.status === 'pending') ?? cycles[0] ?? null,
-    [cycles],
-  );
+  const storedPendingCycle = useMemo(() => editableCycle(cycles), [cycles]);
 
   const [profile, setProfile] = useState<BillingProfile>(defaultBillingProfile());
   const [draftCycle, setDraftCycle] = useState<BillingCycle | null>(null);

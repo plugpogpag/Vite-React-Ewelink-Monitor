@@ -28,7 +28,7 @@ function PrintApp() {
         <Title level={3} style={{ margin: 0 }}>
           ประมาณการค่าไฟฟ้า
         </Title>
-        <Button type="primary" onClick={() => window.print()}>
+        <Button className="no-print" type="primary" onClick={() => window.print()}>
           พิมพ์ / บันทึก PDF
         </Button>
       </div>

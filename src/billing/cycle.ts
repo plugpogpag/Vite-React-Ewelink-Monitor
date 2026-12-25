@@ -78,13 +78,29 @@ export function withCycleClockTimes(cycle: BillingCycle): BillingCycle {
     endAt += 24 * 60 * 60 * 1000;
   }
   if (startAt === cycle.startAt && endAt === cycle.endAt) return cycle;
-  return { ...cycle, id: `cycle-${startAt}`, startAt, endAt };
+  // คง id เดิม — ถ้าสร้างใหม่จากวันที่ อาจตรงกับรอบที่ปิดแล้วและเขียนทับบิลนั้น
+  return { ...cycle, startAt, endAt };
 }
 
-export function nextCycleFromPrevious(
-  prev: BillingCycle,
-  template: CycleTemplate = DEFAULT_CYCLE_TEMPLATE,
-): BillingCycle {
-  const { year, month } = bangkokYmd(prev.endAt);
-  return buildDefaultCycle({ year, month }, template);
+/** รอบถัดไปเริ่มตรงที่รอบก่อนจบ ไม่ทับและไม่เว้นวัน แล้วจบวันเดียวกันของเดือนถัดไป */
+export function nextCycleFromPrevious(prev: BillingCycle, cycles: BillingCycle[] = []): BillingCycle {
+  const { year, month, day } = bangkokYmd(prev.endAt);
+  const end = addMonths(year, month, 1);
+  let id = `cycle-${prev.endAt}`;
+  // รอบที่เคยแก้วันเริ่มยังใช้ id จากวันเดิม ถ้าชนกันจะเขียนทับบิลที่ปิดแล้ว
+  while (cycles.some((c) => c.id === id)) id += '-next';
+  return {
+    id,
+    startAt: prev.endAt,
+    endAt: cycleEndMs(end.year, end.month, Math.min(28, day)),
+    status: 'pending',
+  };
+}
+
+/** รอบที่แก้ไขได้ — ถ้ารอบล่าสุดปิดแล้ว ให้รอบใหม่ที่ต่อจากบิลนั้น ไม่ใช่ตัวบิลที่ปิดแล้ว */
+export function editableCycle(cycles: BillingCycle[]): BillingCycle | null {
+  const pending = cycles.find((c) => c.status === 'pending');
+  if (pending || cycles.length === 0) return pending ?? null;
+  const latest = cycles.reduce((a, b) => (b.endAt > a.endAt ? b : a));
+  return latest.status === 'completed' ? nextCycleFromPrevious(latest, cycles) : latest;
 }

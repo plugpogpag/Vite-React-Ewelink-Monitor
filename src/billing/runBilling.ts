@@ -111,11 +111,9 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
   await upsertCycle({ ...cycle, status: waitForImport ? 'pending' : 'completed' });
 
   // Ensure next pending cycle exists — รอบที่รอไฟล์อาจปิดหลังรอบถัดไปถูกสร้างหรือแก้วันแล้ว
-  if ((await listCycles()).some((c) => c.endAt > cycle.endAt)) return report;
-  let next = nextCycleFromPrevious(cycle, profile.template);
-  // รอบสั้นที่จบในเดือนเดียวกับที่เริ่ม จะได้ id เดิม — ข้ามไปเดือนถัดไป ไม่งั้นเขียนทับรอบนี้
-  if (next.id === cycle.id) next = nextCycleFromPrevious(next, profile.template);
-  await upsertCycle(next);
+  const cycles = await listCycles();
+  if (cycles.some((c) => c.endAt > cycle.endAt)) return report;
+  await upsertCycle(nextCycleFromPrevious(cycle, cycles));
 
   return report;
 }
