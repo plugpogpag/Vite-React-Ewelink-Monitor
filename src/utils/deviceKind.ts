@@ -12,11 +12,32 @@ export function classifyDevice(device: {
   return 'other';
 }
 
-export function readSwitchOn(params: Record<string, unknown>): boolean | null {
+/** จำนวนช่องจริงตาม uiid — cloud เติม switches ให้ครบ 4 เสมอ จึงนับจาก array ไม่ได้ */
+const CHANNELS_BY_UIID: Record<number, number> = {
+  2: 2, 7: 2, 29: 2, 82: 2, 161: 2, 210: 2,
+  3: 3, 8: 3, 30: 3, 83: 3, 162: 3, 211: 3,
+  4: 4, 9: 4, 31: 4, 84: 4, 212: 4,
+};
+
+/** ช่องที่สั่งแยกกันได้ — ว่าง = ใช้ปุ่มเดียวสั่งทั้งตัว (ช่องเดียว หรือรุ่นที่ไม่รู้จัก) */
+export function separateOutlets(uiid: number | undefined, params: Record<string, unknown>): number[] {
+  const switches = Array.isArray(params.switches) ? (params.switches as Array<{ outlet?: number }>) : [];
+  // เพิ่ม devicekey เองจะไม่มี uiid แต่ LAN รายงานเฉพาะช่องที่มีจริง
+  const count = uiid === undefined ? (switches.length < 4 ? switches.length : 0) : (CHANNELS_BY_UIID[uiid] ?? 0);
+  if (count < 2) return [];
+  return switches.map((s, i) => s.outlet ?? i).filter((outlet) => outlet < count);
+}
+
+/** ไม่ระบุ outlet = ช่องแรก */
+export function readSwitchOn(params: Record<string, unknown>, outlet?: number): boolean | null {
   // Prefer multi-outlet shape when both keys exist (stale singular `switch` is common).
   const switches = params.switches;
   if (Array.isArray(switches) && switches.length > 0) {
-    const first = switches[0];
+    const first: unknown =
+      outlet === undefined
+        ? switches[0]
+        : switches.find((s: { outlet?: number }, i) => (s?.outlet ?? i) === outlet);
+    if (outlet !== undefined && !first) return null;
     if (first && typeof first === 'object' && 'switch' in first) {
       const value = (first as { switch: unknown }).switch;
       if (typeof value === 'string') return value === 'on';
@@ -67,10 +88,13 @@ export function resolveSwitchControlParams(
   return templateParams;
 }
 
+/** ไม่ระบุ outlet = ทุกช่อง */
 export function buildSwitchParams(
   currentParams: Record<string, unknown>,
   on: boolean,
+  outlet?: number,
 ): Record<string, unknown> {
+  if (outlet !== undefined) return { switches: [{ outlet, switch: on ? 'on' : 'off' }] };
   if (Array.isArray(currentParams.switches)) {
     return {
       switches: (currentParams.switches as Array<{ outlet?: number; switch: string }>).map(
@@ -88,8 +112,10 @@ export function buildSwitchParams(
 export function mergeSwitchParams(
   currentParams: Record<string, unknown>,
   on: boolean,
+  outlet?: number,
 ): Record<string, unknown> {
-  const patch = buildSwitchParams(currentParams, on);
+  const patch = buildSwitchParams(currentParams, on, outlet);
+  if (outlet !== undefined) return mergeParamsFromPush(currentParams, patch);
   if (Array.isArray(patch.switches)) {
     return {
       ...withoutSingularSwitch(currentParams),

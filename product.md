@@ -10,7 +10,7 @@
 | ผู้ใช้หลัก | เจ้าของบ้าน / ผู้ดูแลวงจรไฟฟ้า ที่ใช้ SONOFF (POWCT และสวิตช์) ร่วมกับบัญชี eWeLink |
 | พื้นที่อัตรา | การไฟฟ้านครหลวง (กฟน.) |
 | สถานะเอกสาร | **v1.1.0 — implemented รอ ship**: cloud / LAN / ออโต + LAN agent ทางเลือก ([ewelink-lan-agent](https://github.com/plugpogpag/ewelink-lan-agent)); CWS ยัง **1.0.x** |
-| เวอร์ชัน | 1.4.1 (โค้ดใน repo) · Store 1.0.x |
+| เวอร์ชัน | 1.5.0 (โค้ดใน repo) · Store 1.0.x |
 
 ---
 

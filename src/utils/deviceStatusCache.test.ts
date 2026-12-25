@@ -6,6 +6,7 @@ import {
   applyDeviceStatusPush,
   buildStatusMapFromDevices,
   clearLastAppliedDeviceSeq,
+  clearRecentSwitchToggle,
   patchSwitchInStatusCaches,
   seedStatusesFromDevices,
 } from '@/utils/deviceStatusCache';
@@ -128,6 +129,28 @@ describe('patchSwitchInStatusCaches', () => {
       { outlet: 2, switch: 'on' },
       { outlet: 3, switch: 'on' },
     ]);
+  });
+});
+
+describe('per-outlet toggles', () => {
+  it('keeps both recent toggles when a stale push arrives, and frees each on its own', () => {
+    const qc = new QueryClient();
+    const key = queryKeys.deviceStatuses(['g2']);
+    const state = (a: string, b: string) => ({ switches: [{ outlet: 0, switch: a }, { outlet: 1, switch: b }] });
+    const now = () => qc.getQueryData<Record<string, { params: Record<string, unknown> }>>(key)?.g2?.params;
+    qc.setQueryData(key, { g2: { online: true, params: state('off', 'off') } });
+
+    patchSwitchInStatusCaches(qc, 'g2', state('off', 'off'), true, 0);
+    expect(now()).toEqual(state('on', 'off'));
+    patchSwitchInStatusCaches(qc, 'g2', state('on', 'off'), true, 1);
+
+    applyDeviceStatusPush(qc, 'g2', { params: state('off', 'off') });
+    expect(now()).toEqual(state('on', 'on'));
+
+    clearRecentSwitchToggle('g2', 0);
+    applyDeviceStatusPush(qc, 'g2', { params: state('off', 'off') });
+    expect(now()).toEqual(state('off', 'on'));
+    clearRecentSwitchToggle('g2', 1);
   });
 });
 

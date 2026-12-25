@@ -57,3 +57,24 @@ export function isAuthHandshakeReply(msg: Record<string, unknown>): boolean {
   if (msg.action === 'update' || msg.action === 'sysmsg') return false;
   return msg.config !== undefined || msg.error === 0 || typeof msg.apikey === 'string';
 }
+
+/** ข้อความนี้ตอบคำสั่งนี้หรือไม่ — อุปกรณ์เดียวอาจมีหลายคำสั่งค้างพร้อมกัน (แยกช่อง) */
+export function isReplyToCommand(
+  msg: Record<string, unknown>,
+  command: { sequence: string; deviceId: string; params: Record<string, unknown> },
+  sentSequences: ReadonlySet<string>,
+): boolean {
+  if (msg.sequence === command.sequence) return true;
+  if (msg.deviceid !== command.deviceId || sentSequences.has(String(msg.sequence))) return false;
+  if (typeof msg.error === 'number' && msg.error !== 0) return true;
+  if (!Array.isArray(command.params.switches)) return true;
+  // อุปกรณ์รายงานเอง นับเฉพาะเมื่อทุกช่องที่สั่งเปลี่ยนตามแล้ว
+  type Outlet = { outlet?: number; switch?: unknown };
+  const reported = (msg.params as { switches?: unknown } | undefined)?.switches;
+  return (
+    Array.isArray(reported) &&
+    (command.params.switches as Outlet[]).every((want) =>
+      (reported as Outlet[]).some((now) => now.outlet === want.outlet && now.switch === want.switch),
+    )
+  );
+}

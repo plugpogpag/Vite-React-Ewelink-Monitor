@@ -1,8 +1,14 @@
 import { useState } from 'react';
-import { Popconfirm, Switch, message } from 'antd';
+import { Popconfirm, Space, Switch, Typography, message } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { EwelinkDevice, EwelinkDeviceStatus } from '@/utils/api';
-import { buildSwitchParams, mergeSwitchParams, readSwitchOn, resolveSwitchControlParams } from '@/utils/deviceKind';
+import {
+  buildSwitchParams,
+  mergeSwitchParams,
+  readSwitchOn,
+  resolveSwitchControlParams,
+  separateOutlets,
+} from '@/utils/deviceKind';
 import {
   clearRecentSwitchToggle,
   patchDeviceInStatusCaches,
@@ -21,14 +27,13 @@ type Props = {
   source?: DeviceSource;
 };
 
-/** ปุ่มเปิดปิดของอุปกรณ์ ใช้ร่วมกันทั้งการ์ดสวิตช์และการ์ดมิเตอร์ — ถามก่อนสั่งทุกครั้ง */
+/** ปุ่มเปิดปิดของอุปกรณ์ ใช้ร่วมกันทั้งการ์ดสวิตช์และการ์ดมิเตอร์ — หลายช่องได้ปุ่มแยกช่อง */
 export default function DeviceSwitch({
   device,
   statusDeviceIds,
   status: statusProp,
   source,
 }: Props) {
-  const queryClient = useQueryClient();
   const liveStatus = useDeviceStatusSlice(
     source === 'lan' ? [] : statusDeviceIds,
     device.itemData.deviceid,
@@ -38,7 +43,38 @@ export default function DeviceSwitch({
   const { itemData } = device;
   const params = resolveSwitchControlParams(status?.params, itemData.params);
   const isOnline = status?.online ?? itemData.online;
-  const switchOn = readSwitchOn(params);
+  const outlets = separateOutlets(itemData.extra?.uiid, params);
+  const shared = { itemData, params, isOnline, source };
+
+  if (outlets.length === 0) return <OutletSwitch {...shared} />;
+  return (
+    <Space direction="vertical" size={6}>
+      {outlets.map((outlet) => (
+        <Space key={outlet} size={8}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            ช่อง {outlet + 1}
+          </Typography.Text>
+          <OutletSwitch {...shared} outlet={outlet} />
+        </Space>
+      ))}
+    </Space>
+  );
+}
+
+type OutletProps = {
+  itemData: EwelinkDevice['itemData'];
+  params: Record<string, unknown>;
+  isOnline: boolean;
+  source?: DeviceSource;
+  /** ไม่ระบุ = สั่งทั้งตัว */
+  outlet?: number;
+};
+
+/** ถามก่อนสั่งทุกครั้ง */
+function OutletSwitch({ itemData, params, isOnline, source, outlet }: OutletProps) {
+  const queryClient = useQueryClient();
+  const label = outlet === undefined ? 'สวิตช์นี้' : `ช่อง ${outlet + 1}`;
+  const switchOn = readSwitchOn(params, outlet);
   const [lanOptimistic, setLanOptimistic] = useState<{
     next: boolean;
     base: boolean | null;
@@ -54,7 +90,7 @@ export default function DeviceSwitch({
     networkMode: 'always',
     mutationFn: async (nextOn: boolean) => {
       if (source === 'lan') {
-        const nextParams = buildSwitchParams(params, nextOn);
+        const nextParams = buildSwitchParams(params, nextOn, outlet);
         const command = Array.isArray(params.switches) ? 'switches' : 'switch';
         await lanCommand(await getLanSettings(), itemData.deviceid, command, nextParams);
         return nextOn;
@@ -65,30 +101,31 @@ export default function DeviceSwitch({
       await sendEwelinkDeviceUpdate({
         deviceId: itemData.deviceid,
         deviceApikey,
-        params: buildSwitchParams(params, nextOn),
+        params: buildSwitchParams(params, nextOn, outlet),
       });
       return nextOn;
     },
     onMutate: (nextOn) => {
       if (source === 'lan') setLanOptimistic({ next: nextOn, base: switchOn });
-      patchSwitchInStatusCaches(queryClient, itemData.deviceid, params, nextOn);
+      patchSwitchInStatusCaches(queryClient, itemData.deviceid, params, nextOn, outlet);
     },
     onSuccess: (nextOn) => {
       // LAN ไม่รายงานกลับมาก็ไม่เชื่อค่าที่เดาไว้ตลอดไป
       if (source === 'lan') {
         setTimeout(() => setLanOptimistic((now) => (now?.next === nextOn ? null : now)), LAN_CONFIRM_MS);
       }
-      clearRecentSwitchToggle(itemData.deviceid);
+      clearRecentSwitchToggle(itemData.deviceid, outlet);
     },
     onError: (err, nextOn) => {
       if (source === 'lan') setLanOptimistic(null);
-      clearRecentSwitchToggle(itemData.deviceid);
+      clearRecentSwitchToggle(itemData.deviceid, outlet);
       // Revert UI without re-arming the toggle guard (so a late-success WS can apply).
       patchDeviceInStatusCaches(queryClient, itemData.deviceid, (row) => ({
         ...row,
         params: mergeSwitchParams(
           resolveSwitchControlParams(row.params, params),
           !nextOn,
+          outlet,
         ),
       }));
       message.error(err instanceof Error ? err.message : 'สั่งอุปกรณ์ไม่สำเร็จ');
@@ -109,8 +146,8 @@ export default function DeviceSwitch({
     <Popconfirm
       title={
         target
-          ? 'เปิดสวิตช์นี้? อุปกรณ์ที่ต่ออยู่จะทำงาน'
-          : 'ปิดสวิตช์นี้? อุปกรณ์ที่ต่ออยู่จะดับ'
+          ? `เปิด${label}? อุปกรณ์ที่ต่ออยู่จะทำงาน`
+          : `ปิด${label}? อุปกรณ์ที่ต่ออยู่จะดับ`
       }
       okText={target ? 'เปิดสวิตช์' : 'ปิดสวิตช์'}
       cancelText="ยกเลิก"
@@ -121,7 +158,7 @@ export default function DeviceSwitch({
       onConfirm={() => toggleMutation.mutate(target)}
     >
       <Switch
-        aria-label={`สวิตช์ ${itemData.name}`}
+        aria-label={`สวิตช์ ${itemData.name}${outlet === undefined ? '' : ` ${label}`}`}
         checked={checked}
         loading={toggleMutation.isPending}
         disabled={disabled}

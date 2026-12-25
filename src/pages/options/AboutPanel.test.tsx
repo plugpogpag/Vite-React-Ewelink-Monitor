@@ -16,6 +16,8 @@ describe('AboutPanel', () => {
       expect(screen.getByText(note.highlights[0])).toBeInTheDocument();
     }
 
+    expect(screen.getByText(RELEASE_NOTES[0].highlights[0]).closest('ol')).not.toBeNull();
+
     const titles = RELEASE_NOTES.map((note) => screen.getByText(note.title));
     expect(titles[0].compareDocumentPosition(titles[1])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });

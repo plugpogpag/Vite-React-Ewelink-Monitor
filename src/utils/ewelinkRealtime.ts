@@ -1,6 +1,7 @@
 import { getValidAccessToken, resolveUserApikey } from '@/utils/api';
 import {
   isAuthHandshakeReply,
+  isReplyToCommand,
   parseDevicePushMessage,
 } from '@/utils/ewelinkRealtimeParse';
 import { getDispatchHost } from '@/utils/ewelinkWs';
@@ -26,6 +27,9 @@ const AUTH_TIMEOUT_MS = 15_000;
 const MAX_RECONNECT_MS = 120_000;
 const SEND_TIMEOUT_MS = 8_000;
 const READY_WAIT_MS = 10_000;
+
+/** ทุกคำสั่งที่ส่งไป — กันคำตอบของช่องหนึ่งไปปิดคำสั่งของอีกช่องในอุปกรณ์เดียวกัน */
+const sentSequences = new Set<string>();
 
 /** Active shared socket after userOnline handshake (popup realtime session). */
 let sharedWs: WebSocket | null = null;
@@ -310,7 +314,10 @@ export async function sendEwelinkDeviceUpdate(options: {
 }): Promise<void> {
   const timeoutMs = options.timeoutMs ?? SEND_TIMEOUT_MS;
   const ws = await waitForSharedWs(Math.max(timeoutMs, READY_WAIT_MS));
-  const sequence = String(Date.now());
+  let sequence = String(Date.now());
+  while (sentSequences.has(sequence)) sequence = String(Number(sequence) + 1);
+  sentSequences.add(sequence);
+  const command = { sequence, deviceId: options.deviceId, params: options.params };
   const selfApikey = sharedSelfApikey ?? options.deviceApikey;
 
   return new Promise((resolve, reject) => {
@@ -337,9 +344,7 @@ export async function sendEwelinkDeviceUpdate(options: {
         return;
       }
 
-      const forDevice =
-        msg.sequence === sequence || msg.deviceid === options.deviceId;
-      if (!forDevice) return;
+      if (!isReplyToCommand(msg, command, sentSequences)) return;
 
       if (typeof msg.error === 'number' && msg.error !== 0) {
         const reason =
@@ -358,12 +363,10 @@ export async function sendEwelinkDeviceUpdate(options: {
         return;
       }
 
-      if (msg.sequence === sequence || msg.deviceid === options.deviceId) {
-        if (msg.error === 0 || msg.error === undefined) {
-          // Prefer explicit ack; also accept device update echo without error.
-          if (msg.sequence === sequence || msg.params || msg.config) {
-            finish(() => resolve());
-          }
+      if (msg.error === 0 || msg.error === undefined) {
+        // Prefer explicit ack; also accept device update echo without error.
+        if (msg.sequence === sequence || msg.params || msg.config) {
+          finish(() => resolve());
         }
       }
     };
