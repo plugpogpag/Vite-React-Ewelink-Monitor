@@ -34,6 +34,8 @@ export function pivotHourlyHistory(
   series: DeviceHourSeries[],
   startAt: number,
   endAt: number,
+  /** รายการที่นับในยอดรวม (ตัดตัวที่ซ้อนกันออก) */
+  totalIds = series.map((s) => s.deviceId),
 ): PivotedHistoryRow[] {
   if (series.length === 0 || endAt <= startAt) return [];
   const deviceIds = series.map((s) => s.deviceId);
@@ -61,7 +63,7 @@ export function pivotHourlyHistory(
     .sort((a, b) => a.startMs - b.startMs)
     .map((row) => ({
       ...row,
-      total: deviceIds.reduce((acc, id) => acc + (row.byDevice[id] ?? 0), 0),
+      total: totalIds.reduce((acc, id) => acc + (row.byDevice[id] ?? 0), 0),
     }));
 }
 
@@ -70,6 +72,7 @@ export function pivotDailyHistoryFromHourly(
   series: DeviceHourSeries[],
   rangeStartDayMs: number,
   rangeEndDayMs: number,
+  totalIds = series.map((s) => s.deviceId),
 ): PivotedHistoryRow[] {
   if (series.length === 0 || rangeEndDayMs < rangeStartDayMs) return [];
   const deviceIds = series.map((s) => s.deviceId);
@@ -100,6 +103,6 @@ export function pivotDailyHistoryFromHourly(
     .sort((a, b) => a.startMs - b.startMs)
     .map((row) => ({
       ...row,
-      total: deviceIds.reduce((acc, id) => acc + (row.byDevice[id] ?? 0), 0),
+      total: totalIds.reduce((acc, id) => acc + (row.byDevice[id] ?? 0), 0),
     }));
 }

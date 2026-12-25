@@ -54,6 +54,8 @@ type Props = {
   rangeStartDayMs: number;
   rangeEndDayMs: number;
   deviceIds: string[];
+  /** รายการที่บวกกันได้โดยไม่นับซ้ำ — ใช้กับกองซ้อน พาย และยอดรวม */
+  totalIds: string[];
   deviceNameById: Record<string, string>;
   viewMode: 'day' | 'hour';
   chartStyle: ChartStyle;
@@ -80,6 +82,7 @@ export default function EnergyHistoryChart({
   rangeStartDayMs,
   rangeEndDayMs,
   deviceIds,
+  totalIds,
   deviceNameById,
   viewMode,
   chartStyle,
@@ -93,7 +96,7 @@ export default function EnergyHistoryChart({
     const labels = rows.map((r) => labelForRow(r, viewMode));
     return {
       labels,
-      datasets: deviceIds.map((id, i) => {
+      datasets: (stacked ? totalIds : deviceIds).map((id, i) => {
         const color = colorForDevice(id, deviceIds);
         return {
           label: deviceNameById[id] ?? id,
@@ -109,7 +112,7 @@ export default function EnergyHistoryChart({
         };
       }),
     };
-  }, [rows, deviceIds, deviceNameById, viewMode, stacked, isPie]);
+  }, [rows, deviceIds, totalIds, deviceNameById, viewMode, stacked, isPie]);
 
   const ranking = useMemo(
     () =>
@@ -119,8 +122,8 @@ export default function EnergyHistoryChart({
 
   const shares = useMemo(
     () =>
-      isPie && deviceIds.length > 0 ? deviceSharePercents(rows, deviceIds) : [],
-    [rows, deviceIds, isPie],
+      isPie && totalIds.length > 0 ? deviceSharePercents(rows, totalIds) : [],
+    [rows, totalIds, isPie],
   );
 
   const barData = useMemo(() => {
@@ -323,6 +326,7 @@ export default function EnergyHistoryChart({
         rangeStartDayMs={rangeStartDayMs}
         rangeEndDayMs={rangeEndDayMs}
         deviceIds={deviceIds}
+        totalIds={totalIds}
         deviceNameById={deviceNameById}
       />
     </SpaceBlock>

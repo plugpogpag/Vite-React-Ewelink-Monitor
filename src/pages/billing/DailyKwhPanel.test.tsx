@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
+import { saveSubMeterRules } from '@/billing/subMeters';
 import DailyKwhPanel from './DailyKwhPanel';
 
 vi.stubGlobal(
@@ -19,27 +20,30 @@ vi.stubGlobal('matchMedia', () => ({
 }));
 
 vi.mock('./EnergyHistoryChart', () => ({
-  default: ({ deviceIds }: { deviceIds: string[] }) => <div data-testid="chart">{deviceIds.join(',')}</div>,
+  default: ({ deviceIds, totalIds }: { deviceIds: string[]; totalIds: string[] }) => (
+    <div data-testid="chart">{`${deviceIds.join(',')} total ${totalIds.join(',')}`}</div>
+  ),
 }));
 vi.mock('@/hooks/useAuthQuery', () => ({
   useAuthStatusQuery: () => ({ data: { authenticated: true } }),
   useFamiliesQuery: () => ({ data: [{ id: 'fam' }] }),
 }));
 vi.mock('@/hooks/useDevicesQuery', () => {
-  const data = ['floor', 'plug'].map((id) => ({ itemData: { deviceid: id, name: id } }));
+  const data = ['floor', 'plug', 'other'].map((id) => ({ itemData: { deviceid: id, name: id } }));
   return { useDevicesQuery: () => ({ data }) };
 });
 vi.mock('./DeviceSelector', () => ({ isEnergyMeterDevice: () => true }));
 vi.mock('@/billing/subMeters', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/billing/subMeters')>()),
-  loadSubMeterRules: async () => [{ mainId: 'floor', subIds: ['plug'] }],
+  saveSubMeterRules: vi.fn(async () => undefined),
+  loadSubMeterRules: async () => [{ id: 'p', name: 'net', mainId: 'floor', subIds: ['plug'] }],
 }));
 vi.mock('@/hooks/useHoursKwhHistoryQuery', async () => {
   const { useMutation } = await import('@tanstack/react-query');
   const HOUR_MS = 60 * 60 * 1000;
   const startMs = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - HOUR_MS;
   const row = (consumption: number) => ({ key: 'k', startMs, date: '', time: '', consumption });
-  const kwh: Record<string, number> = { floor: 5, plug: 1.5 };
+  const kwh: Record<string, number> = { floor: 5, plug: 1.5, other: 2 };
   return {
     useHoursKwhHistoryMutation: () =>
       useMutation({
@@ -68,14 +72,47 @@ async function selectAndFetch(names: string[]) {
   return screen.findByTestId('chart');
 }
 
-it('hides an unselected sub meter but still nets it out of the main', async () => {
-  expect(await selectAndFetch(['floor'])).toHaveTextContent(/^floor$/);
-  expect(screen.queryByRole('columnheader', { name: 'plug' })).toBeNull();
-  expect(screen.getAllByText(/^3\.50?/).length).toBeGreaterThan(0);
-  expect(screen.getByText('ดึงข้อมูล 1 มิเตอร์แล้ว')).toBeInTheDocument();
+it('shows the full reading of a meter that has subs', async () => {
+  expect(await selectAndFetch(['floor'])).toHaveTextContent(/^floor total floor$/);
+  expect(screen.getAllByText(/^5\.00?$/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/^3\.50?$/)).toBeNull();
 });
 
-it('shows the sub meter when it is selected', async () => {
-  expect(await selectAndFetch(['floor', 'plug'])).toHaveTextContent(/^floor,plug$/);
-  expect(screen.getAllByRole('columnheader', { name: 'plug' }).length).toBeGreaterThan(0);
+it('shows the netted reading through the named profile only', async () => {
+  expect(await selectAndFetch(['net'])).toHaveTextContent(/^p total p$/);
+  expect(screen.getAllByRole('columnheader', { name: 'net' }).length).toBeGreaterThan(0);
+  expect(screen.queryByRole('columnheader', { name: 'plug' })).toBeNull();
+  expect(screen.getAllByText(/^3\.50?$/).length).toBeGreaterThan(0);
+});
+
+it('does not count a sub twice in the total', async () => {
+  expect(await selectAndFetch(['floor', 'plug', 'other'])).toHaveTextContent(/total floor,other$/);
+  // 5 (รวม plug อยู่แล้ว) + 2
+  expect(screen.getAllByText(/^7\.00?$/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/ยอดรวมไม่นับ plug/)).toBeInTheDocument();
+});
+
+it('saves a typed profile name', async () => {
+  renderWithProviders(<DailyKwhPanel />);
+  const input = await screen.findByRole('textbox', { name: 'ชื่อโปรไฟล์' });
+  fireEvent.change(input, { target: { value: ' ใหม่ ' } });
+  fireEvent.blur(input);
+  await vi.waitFor(() =>
+    expect(saveSubMeterRules).toHaveBeenCalledWith(
+      [{ id: 'p', name: 'ใหม่', mainId: 'floor', subIds: ['plug'] }],
+      expect.anything(),
+    ),
+  );
+});
+
+it('warns about the bill before deleting a profile', async () => {
+  renderWithProviders(<DailyKwhPanel />);
+  fireEvent.click(await screen.findByRole('button', { name: 'ลบ' }));
+  expect(await screen.findByText(/บิลจะนับหน่วยที่ซ้อนกันซ้ำ/)).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'ชื่อโปรไฟล์' })).toBeInTheDocument();
+
+  const buttons = screen.getAllByRole('button', { name: 'ลบ' });
+  fireEvent.click(buttons[buttons.length - 1]!);
+  await vi.waitFor(() => expect(screen.queryByRole('textbox', { name: 'ชื่อโปรไฟล์' })).toBeNull());
+  expect(saveSubMeterRules).toHaveBeenLastCalledWith([], expect.anything());
 });
