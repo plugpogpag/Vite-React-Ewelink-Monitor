@@ -1,7 +1,7 @@
 # eWeLink Monitor
 
 Chrome extension สำหรับดูสถานะอุปกรณ์ eWeLink (CoolKit v2 API) แบบเรียลไทม์  
-ประมาณการค่าไฟรอบมิเตอร์ตามอัตรา กฟน. (ไม่รวม TOU) และดูประวัติพลังงาน — เวอร์ชัน **1.1.0** (โค้ดใน repo; Chrome Web Store ยัง **1.0.x**)
+ประมาณการค่าไฟรอบมิเตอร์ตามอัตรา กฟน. (ไม่รวม TOU) และดูประวัติพลังงาน — เวอร์ชัน **1.2.0** (โค้ดใน repo; Chrome Web Store ยัง **1.0.x**)
 
 โครงสร้างตามต้นแบบ [Vite-React-Time-Sheet-IOT-Team-Extension](../Vite-React-Time-Sheet-IOT-Team-Extension) + theme **MegaMan.EXE**
 
@@ -90,6 +90,7 @@ npm run dev        # watch + build → dist_chrome/
 |--------|----------|
 | `npm run dev` | Watch + build Chrome extension |
 | `npm run build` | Production build → `dist_chrome/` |
+| `npm run bump <patch\|minor\|major> "หัวข้อ" "ข้อ 1" ...` | ขึ้นเวอร์ชัน + เขียนสรุปรุ่นในแท็บเกี่ยวกับ |
 | `npm run pack:team` | Build + zip สำหรับแจกทีม → `release/ewelink-monitor-<ver>-team.zip` |
 | `npm run pack:store` | Build + zip สำหรับ Chrome Web Store (ไม่มี `key`) → `release/ewelink-monitor-<ver>-store.zip` |
 | `npm run typecheck` | ตรวจ TypeScript |

@@ -10,3 +10,4 @@ Summary:
    2. Review: `react-expert`, `vercel-react-best-practices`, `code-review`, `react-specialist`
    3. Fix Important/Critical → re-run lint + build + test → re-review
    4. Repeat step 3 until validate is green **and** review has no open Important/Critical
+3. **Version bump** — when a task changes what users see or get, run `npm run bump <patch|minor|major> "หัวข้อ" "ข้อ 1" ...` without being asked (rules in AGENTS.md → "Version bump").
