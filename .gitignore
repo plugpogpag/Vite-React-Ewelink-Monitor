@@ -21,3 +21,5 @@ release/
 .cursor/
 design-system/
 docs/
+
+.pw-profile/
