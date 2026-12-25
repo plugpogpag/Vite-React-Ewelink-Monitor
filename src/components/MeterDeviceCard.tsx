@@ -2,7 +2,9 @@ import { memo, useMemo } from 'react';
 import { Card, Descriptions, Spin, Tag, Typography } from 'antd';
 import type { EwelinkDevice, EwelinkDeviceStatus } from '@/utils/api';
 import { buildMeterDisplayRows } from '@/utils/meterDisplay';
+import { readSwitchOn, resolveSwitchControlParams } from '@/utils/deviceKind';
 import type { DeviceSource } from '@/utils/lanTransport';
+import DeviceSwitch from '@/components/DeviceSwitch';
 import dayjs from '@/theme/dayjs';
 import { tokens } from '@/theme/theme';
 
@@ -10,6 +12,7 @@ const { Text } = Typography;
 
 type Props = {
   device: EwelinkDevice;
+  statusDeviceIds: string[];
   status?: EwelinkDeviceStatus | null;
   source?: DeviceSource;
   statusLoading?: boolean;
@@ -19,6 +22,7 @@ type Props = {
 
 function MeterDeviceCard({
   device,
+  statusDeviceIds,
   status,
   source,
   statusLoading = false,
@@ -28,6 +32,7 @@ function MeterDeviceCard({
   const { itemData } = device;
   const params = status?.params ?? itemData.params;
   const isOnline = status?.online ?? itemData.online;
+  const hasSwitch = readSwitchOn(resolveSwitchControlParams(status?.params, itemData.params)) !== null;
   const rows = useMemo(() => buildMeterDisplayRows(params ?? {}), [params]);
 
   return (
@@ -66,6 +71,16 @@ function MeterDeviceCard({
         <Descriptions.Item label="รุ่น">
           {itemData.brandName} {itemData.productModel}
         </Descriptions.Item>
+        {hasSwitch ? (
+          <Descriptions.Item label="สวิตช์">
+            <DeviceSwitch
+              device={device}
+              statusDeviceIds={statusDeviceIds}
+              status={status}
+              source={source}
+            />
+          </Descriptions.Item>
+        ) : null}
         {rows.length > 0 ? (
           rows.map((row) => (
             <Descriptions.Item key={row.key} label={row.label}>

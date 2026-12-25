@@ -209,6 +209,24 @@ describe('lanCommand traffic log', () => {
     await expect(p).rejects.toThrow(/device_not_found/);
   });
 
+  it.each([
+    ['old agent', { ok: true }, 200, { status: 200, body: { error: 400 } }, 'error 400'],
+    ['new agent', { ok: false, error: 'device_rejected' }, 502, { status: 200, body: { error: 400 } }, 'error 400'],
+    ['device HTTP error', { ok: true }, 200, { status: 500, body: null }, 'HTTP 500'],
+  ])('rejects when the device refuses the command (%s)', async (_name, reply, status, result, detail) => {
+    const settings = { ...defaultLanSettings(), mode: 'lan' as const, token: 't' };
+    const refused = `อุปกรณ์ไม่รับคำสั่งผ่าน LAN (${detail})`;
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...reply, result }), { status })));
+    await expect(lanCommand(settings, 'dev1', 'switch', { switch: 'on' })).rejects.toThrow(refused);
+
+    const sent: string[] = [];
+    setLanAgentSocket({ readyState: 1, send: (data: string) => sent.push(data) } as unknown as WebSocket);
+    const p = lanCommand(settings, 'dev1', 'switch', { switch: 'on' });
+    dispatchLanAgentMessage(JSON.stringify({ ...reply, result, id: (JSON.parse(sent[0]!) as { id: string }).id }));
+    await expect(p).rejects.toThrow(refused);
+  });
+
   it('POSTs /v1/command and logs outbound payload', async () => {
     const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);

@@ -46,6 +46,15 @@ describe('deviceKind', () => {
     ).toEqual({ switch: 'on', power: 12 });
   });
 
+  it('keeps meter readings pushed together with switches', () => {
+    expect(
+      mergeParamsFromPush(
+        { switches: [{ outlet: 0, switch: 'on' }], power: 15951 },
+        { switches: [{ outlet: 0, switch: 'off' }], power: 0 },
+      ),
+    ).toEqual({ switches: [{ outlet: 0, switch: 'off' }], power: 0 });
+  });
+
   it('merges multi-outlet switch push by outlet', () => {
     expect(
       mergeParamsFromPush(

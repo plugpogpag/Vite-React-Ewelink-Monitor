@@ -121,7 +121,7 @@ export function mergeParamsFromPush(
       if (idx >= 0) merged[idx] = { ...merged[idx]!, ...incoming };
       else merged.push(incoming);
     }
-    return { ...withoutSingularSwitch(currentParams), switches: merged };
+    return { ...withoutSingularSwitch({ ...currentParams, ...patch }), switches: merged };
   }
 
   return { ...currentParams, ...patch };

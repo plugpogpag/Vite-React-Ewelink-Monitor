@@ -31,6 +31,7 @@ function DeviceCard({
     return (
       <MeterDeviceCard
         device={device}
+        statusDeviceIds={statusDeviceIds}
         status={status}
         source={source}
         statusLoading={statusLoading}

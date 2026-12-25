@@ -1,16 +1,10 @@
-import { memo, useState } from 'react';
-import { Card, Space, Switch, Tag, Typography, message } from 'antd';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { memo } from 'react';
+import { Card, Space, Tag, Typography } from 'antd';
 import type { EwelinkDevice, EwelinkDeviceStatus } from '@/utils/api';
-import { buildSwitchParams, mergeSwitchParams, readSwitchOn, resolveSwitchControlParams } from '@/utils/deviceKind';
-import {
-  clearRecentSwitchToggle,
-  patchDeviceInStatusCaches,
-  patchSwitchInStatusCaches,
-} from '@/utils/deviceStatusCache';
+import { readSwitchOn, resolveSwitchControlParams } from '@/utils/deviceKind';
 import { useDeviceStatusSlice } from '@/hooks/useDeviceStatusSlice';
-import { sendEwelinkDeviceUpdate } from '@/utils/ewelinkRealtime';
-import { getLanSettings, lanCommand, type DeviceSource } from '@/utils/lanTransport';
+import type { DeviceSource } from '@/utils/lanTransport';
+import DeviceSwitch from '@/components/DeviceSwitch';
 import { tokens } from '@/theme/theme';
 
 const { Text } = Typography;
@@ -23,60 +17,16 @@ type Props = {
 };
 
 function SwitchDeviceCard({ device, statusDeviceIds, status: statusProp, source }: Props) {
-  const queryClient = useQueryClient();
   const liveStatus = useDeviceStatusSlice(
     source === 'lan' ? [] : statusDeviceIds,
     device.itemData.deviceid,
   );
-  const status = liveStatus ?? statusProp;
+  // โหมด LAN ใช้ค่าจาก LAN เท่านั้น — cache ของ cloud อาจค้างค่าจากการกดครั้งก่อน
+  const status = source === 'lan' ? statusProp : (liveStatus ?? statusProp);
   const { itemData } = device;
   const params = resolveSwitchControlParams(status?.params, itemData.params);
   const isOnline = status?.online ?? itemData.online;
   const switchOn = readSwitchOn(params);
-  const [lanOptimistic, setLanOptimistic] = useState<{
-    next: boolean;
-    base: boolean | null;
-  } | null>(null);
-
-  const toggleMutation = useMutation({
-    mutationFn: async (nextOn: boolean) => {
-      if (source === 'lan') {
-        const nextParams = buildSwitchParams(params, nextOn);
-        const command = Array.isArray(params.switches) ? 'switches' : 'switch';
-        await lanCommand(await getLanSettings(), itemData.deviceid, command, nextParams);
-        return nextOn;
-      }
-
-      const deviceApikey = itemData.apikey;
-      if (!deviceApikey) throw new Error('ไม่พบ apikey ของอุปกรณ์');
-      await sendEwelinkDeviceUpdate({
-        deviceId: itemData.deviceid,
-        deviceApikey,
-        params: buildSwitchParams(params, nextOn),
-      });
-      return nextOn;
-    },
-    onMutate: (nextOn) => {
-      if (source === 'lan') setLanOptimistic({ next: nextOn, base: switchOn });
-      patchSwitchInStatusCaches(queryClient, itemData.deviceid, params, nextOn);
-    },
-    onSuccess: () => {
-      clearRecentSwitchToggle(itemData.deviceid);
-    },
-    onError: (err, nextOn) => {
-      if (source === 'lan') setLanOptimistic(null);
-      clearRecentSwitchToggle(itemData.deviceid);
-      // Revert UI without re-arming the toggle guard (so a late-success WS can apply).
-      patchDeviceInStatusCaches(queryClient, itemData.deviceid, (row) => ({
-        ...row,
-        params: mergeSwitchParams(
-          resolveSwitchControlParams(row.params, params),
-          !nextOn,
-        ),
-      }));
-      message.error(err instanceof Error ? err.message : 'สั่งอุปกรณ์ไม่สำเร็จ');
-    },
-  });
 
   return (
     <Card
@@ -112,19 +62,11 @@ function SwitchDeviceCard({ device, statusDeviceIds, status: statusProp, source 
           </Text>
         </div>
         <Space direction="vertical" size={4} align="end">
-          <Switch
-            checked={
-              (source === 'lan' && lanOptimistic && switchOn === lanOptimistic.base
-                ? lanOptimistic.next
-                : toggleMutation.isPending
-                  ? toggleMutation.variables
-                  : switchOn) ?? false
-            }
-            loading={toggleMutation.isPending}
-            disabled={!isOnline || switchOn === null}
-            checkedChildren="เปิด"
-            unCheckedChildren="ปิด"
-            onChange={(checked) => toggleMutation.mutate(checked)}
+          <DeviceSwitch
+            device={device}
+            statusDeviceIds={statusDeviceIds}
+            status={statusProp}
+            source={source}
           />
           {switchOn === null ? (
             <Text type="secondary" style={{ fontSize: 11 }}>
