@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bangkokMs,
+  editableCycle,
   buildDefaultCycle,
   inHalfOpen,
   nextCycleFromPrevious,
@@ -49,6 +50,42 @@ describe('nextCycleFromPrevious', () => {
     expect(next.startAt).toBe(Date.parse('2026-02-19T17:00:00+07:00'));
     expect(next.endAt).toBe(Date.parse('2026-03-19T17:00:00+07:00'));
   });
+
+  it.each([
+    ['2026-12-22', '2026-12-23', '2027-01-23'],
+    ['2026-12-19', '2027-01-25', '2027-02-25'],
+    ['2026-12-31', '2027-01-31', '2027-02-28'],
+  ])('starts where %s → %s ended', (start, end, nextEnd) => {
+    const at = (day: string) => Date.parse(`${day}T17:00:00+07:00`);
+    const next = nextCycleFromPrevious({ id: 'x', startAt: at(start), endAt: at(end), status: 'completed' });
+    expect([next.startAt, next.endAt]).toEqual([at(end), at(nextEnd)]);
+  });
+});
+
+describe('editableCycle', () => {
+  const closed = { ...buildDefaultCycle({ year: 2026, month: 11 }), status: 'completed' as const };
+  const pending = buildDefaultCycle({ year: 2026, month: 12 });
+
+  it('returns the pending cycle, or nothing when there are no cycles', () => {
+    expect(editableCycle([pending, closed])).toBe(pending);
+    expect(editableCycle([])).toBeNull();
+  });
+
+  it('continues after the latest closed bill instead of reopening it', () => {
+    const older = { ...buildDefaultCycle({ year: 2026, month: 10 }), status: 'completed' as const };
+    expect(editableCycle([closed, older])).toEqual(pending);
+  });
+
+  it('never reuses the id of a closed bill', () => {
+    const stale = { ...closed, id: pending.id };
+    const reused = { ...closed, id: `${pending.id}-next`, startAt: 0, endAt: 1 };
+    expect(editableCycle([stale, reused])?.id).toBe(`${pending.id}-next-next`);
+  });
+
+  it('keeps a failed cycle editable', () => {
+    const failed = { ...pending, status: 'failed' as const };
+    expect(editableCycle([failed, closed])).toBe(failed);
+  });
 });
 
 describe('withCycleClockTimes', () => {
@@ -59,6 +96,7 @@ describe('withCycleClockTimes', () => {
       endAt: Date.parse('2026-02-19T00:00:00+07:00'),
       status: 'pending',
     });
+    expect(snapped.id).toBe('cycle-old');
     expect(snapped.startAt).toBe(Date.parse('2026-01-19T17:00:00+07:00'));
     expect(snapped.endAt).toBe(Date.parse('2026-02-19T17:00:00+07:00'));
   });

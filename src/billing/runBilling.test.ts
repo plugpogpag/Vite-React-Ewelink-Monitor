@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { aggregateEnergy } from './aggregate';
-import { billEndedCycles, catchupPendingCycles, scheduleCycleAlarms } from './catchup';
+import { billEndedCycles, catchupPendingCycles, ensureCurrentCycle, scheduleCycleAlarms } from './catchup';
 import { bangkokMs, buildDefaultCycle } from './cycle';
-import { runBillingForCycle } from './runBilling';
+import { markCycleFailed, runBillingForCycle } from './runBilling';
 import { saveEnergyImport, type EnergyImport } from './energyImportStore';
-import { getReport, listCycles, setBillingProfile, defaultBillingProfile, upsertCycle } from './store';
+import { deleteBillingCycle, getReport, listCycles, setBillingProfile, defaultBillingProfile, upsertCycle } from './store';
 
 vi.mock('./aggregate', () => ({ aggregateEnergy: vi.fn() }));
 vi.mock('./ensureFt', () => ({
@@ -119,13 +119,105 @@ it('holds an ended cycle until the plug file covers it, reusing the meter readin
   expect(await listCycles()).toEqual([edited, { ...cycle, status: 'completed' }]);
 });
 
-it('does not overwrite a short cycle that ends in the month it started', async () => {
-  const short = { ...cycle, endAt: bangkokMs(2026, 12, 25, 13, 0) };
+it('starts the next cycle where a short one ended, without overwriting it', async () => {
+  // ย้ายรอบไปจบตรงวันเริ่มเดิม — id เดิมจึงตรงกับ id ของรอบถัดไป
+  const short = { ...cycle, startAt: bangkokMs(2026, 12, 15, 17, 0), endAt: cycle.startAt };
   await upsertCycle(short);
   energyReturns(40);
   await billEndedCycles();
   expect(await listCycles()).toEqual([
-    buildDefaultCycle({ year: 2027, month: 1 }),
+    { ...cycle, id: `${cycle.id}-next` },
     { ...short, status: 'completed' },
   ]);
+});
+
+it('does not let a slow preliminary run overwrite the bill closed meanwhile', async () => {
+  vi.setSystemTime(cycle.endAt - 1000);
+  energyReturns(190);
+  let release = () => {};
+  const result = await aggregateEnergy([], 0, 0);
+  vi.mocked(aggregateEnergy).mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => { release = resolve; });
+    return result;
+  });
+  const preliminary = runBillingForCycle(cycle);
+  await vi.waitFor(() => expect(aggregateEnergy).toHaveBeenCalledWith(['m'], cycle.startAt, cycle.endAt));
+
+  vi.setSystemTime(cycle.endAt);
+  energyReturns(200);
+  const closing = billEndedCycles();
+  await vi.advanceTimersByTimeAsync(0);
+  release();
+  expect((await preliminary).asOfMs).toBeDefined();
+  await closing;
+
+  // คลิกที่มาถึงหลังรอบปิดแล้วได้บิลเดิม ไม่คำนวณทับ
+  energyReturns(999);
+  expect((await runBillingForCycle(cycle)).totalKWh).toBe(200);
+  expect((await getReport(cycle.id))?.asOfMs).toBeUndefined();
+  expect((await listCycles()).map((c) => c.status)).toEqual(['pending', 'completed']);
+});
+
+it('drops readings kept while waiting for a file when the start day changes', async () => {
+  vi.setSystemTime(cycle.endAt);
+  const row = (deviceId: string, kWh: number, awaitingImport = false) => ({
+    deviceId, kWh, rawDays: 1, prorated: true, source: 'hours' as const, incomplete: false, coveredFromMs: cycle.startAt, coveredToMs: cycle.endAt, awaitingImport,
+  });
+  const returns = (...perDevice: ReturnType<typeof row>[]) =>
+    vi.mocked(aggregateEnergy).mockResolvedValue({ perDevice, totalKWh: 0, incomplete: false, coveredFromMs: cycle.startAt });
+  await setBillingProfile({ ...defaultBillingProfile(), deviceIds: ['plug', 'm'] });
+  returns(row('plug', 5, true), row('m', 100));
+  await runBillingForCycle(cycle);
+
+  const later = { ...cycle, startAt: bangkokMs(2027, 1, 10, 17, 0) };
+  await upsertCycle(later);
+  returns(row('plug', 2), row('m', 30));
+  const report = await runBillingForCycle(later);
+  expect(aggregateEnergy).toHaveBeenLastCalledWith(['plug', 'm'], later.startAt, later.endAt);
+  expect(report.totalKWh).toBe(32);
+});
+
+it('opens the next cycle after the active one is deleted, keeping the closed bill', async () => {
+  vi.setSystemTime(cycle.endAt);
+  energyReturns(200);
+  await billEndedCycles();
+  const [next, closed] = await listCycles();
+  await deleteBillingCycle(next!.id);
+  await ensureCurrentCycle();
+  expect(await listCycles()).toEqual([next, closed]);
+  expect((await getReport(closed!.id))?.totalKWh).toBe(200);
+});
+
+it.each(['edited', 'deleted'])('does not write back a cycle %s while it is being billed', async (change) => {
+  const edited = { ...cycle, startAt: bangkokMs(2026, 12, 22, 17, 0) };
+  energyReturns(40);
+  const result = await aggregateEnergy([], 0, 0);
+  vi.mocked(aggregateEnergy).mockImplementationOnce(async () => {
+    if (change === 'edited') await upsertCycle(edited);
+    else await deleteBillingCycle(cycle.id);
+    return result;
+  });
+  await expect(runBillingForCycle(cycle)).rejects.toThrow('ลองคำนวณอีกครั้ง');
+  await markCycleFailed(cycle, 'x');
+  expect(await listCycles()).toEqual(change === 'edited' ? [edited] : []);
+  expect(await getReport(cycle.id)).toBeNull();
+});
+
+it('opens a new cycle after a delete even when an ended one still waits for its file', async () => {
+  vi.setSystemTime(cycle.endAt);
+  await setBillingProfile({ ...defaultBillingProfile(), deviceIds: ['plug'] });
+  vi.mocked(aggregateEnergy).mockResolvedValue({
+    perDevice: [
+      { deviceId: 'plug', kWh: 5, rawDays: 1, prorated: true, source: 'hours', incomplete: false, coveredFromMs: cycle.startAt, coveredToMs: cycle.endAt, awaitingImport: true },
+    ],
+    totalKWh: 5,
+    incomplete: false,
+    coveredFromMs: cycle.startAt,
+  });
+  await billEndedCycles();
+  const [next, waiting] = await listCycles();
+  await deleteBillingCycle(next!.id);
+  await ensureCurrentCycle();
+  await ensureCurrentCycle();
+  expect(await listCycles()).toEqual([next, waiting]);
 });

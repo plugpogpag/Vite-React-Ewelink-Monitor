@@ -12,6 +12,14 @@ import { loadSubMeterRules, netPeriodKwh } from './subMeters';
 
 const HOUR_MS = 60 * 60 * 1000;
 
+/** หน่วยที่เก็บไว้ตอนรอไฟล์ใช้ได้เฉพาะช่วงวันเดิม (รายงานก่อน 1.3.2 ไม่มี startAt) */
+export function isWaitingFor(
+  waiting: NonNullable<BillingReport['waiting']>,
+  cycle: BillingCycle,
+): boolean {
+  return waiting.endAt === cycle.endAt && (waiting.startAt ?? cycle.startAt) === cycle.startAt;
+}
+
 /** Which Ft month a cycle will use, respecting profile mode. */
 export function resolveFtMonthKeyForCycle(
   cycle: BillingCycle,
@@ -21,8 +29,33 @@ export function resolveFtMonthKeyForCycle(
   return ftMonthKeyForCycle(cycle);
 }
 
-/** Aggregate + calculate + persist report for one cycle. */
+/**
+ * Aggregate + calculate + persist report for one cycle.
+ * ล็อกร่วมกันทั้งหน้าเว็บและ service worker — ไม่งั้นยอดเบื้องต้นที่ดึงช้าอาจทับบิลที่เพิ่งปิด
+ */
 export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingReport> {
+  return navigator.locks.request('billing-run', async () => {
+    // ระหว่างรอล็อก อีกฝั่งอาจปิดรอบหรือแก้วันไปแล้ว
+    const stored = (await listCycles()).find((c) => c.id === cycle.id);
+    if (!stored) throw new Error(CYCLE_CHANGED);
+    if (stored.status === 'completed') {
+      const report = await getReport(stored.id);
+      if (report && report.asOfMs == null) return report;
+    }
+    return billCycle(stored);
+  });
+}
+
+const CYCLE_CHANGED = 'รอบบิลถูกแก้หรือลบระหว่างคำนวณ — ลองคำนวณอีกครั้ง';
+
+/** ผู้ใช้อาจลบหรือแก้วันของรอบระหว่างที่กำลังดึงหน่วย */
+async function isUnchanged(cycle: BillingCycle): Promise<boolean> {
+  return (await listCycles()).some(
+    (c) => c.id === cycle.id && c.startAt === cycle.startAt && c.endAt === cycle.endAt,
+  );
+}
+
+async function billCycle(cycle: BillingCycle): Promise<BillingReport> {
   const profile = await getBillingProfile();
   if (profile.deviceIds.length === 0) {
     throw new Error('ยังไม่ได้เลือกอุปกรณ์ในโปรไฟล์บิล');
@@ -37,7 +70,7 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
   const energyEndAt = Math.min(cycle.endAt, Math.ceil(now / HOUR_MS) * HOUR_MS);
   const waited = beforeEnd ? undefined : (await getReport(cycle.id))?.waiting;
   const earlier =
-    waited?.endAt === cycle.endAt
+    waited && isWaitingFor(waited, cycle)
       ? waited.energy.filter((d) => !d.awaitingImport && profile.deviceIds.includes(d.deviceId))
       : [];
   const settled = earlier.filter((d) => !d.incomplete);
@@ -85,7 +118,7 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
       forecastKwh == null
         ? undefined
         : { kWh: forecastKwh, grandTotal: billFor(forecastKwh).grandTotal },
-    waiting: waitForImport ? { endAt: cycle.endAt, energy } : undefined,
+    waiting: waitForImport ? { startAt: cycle.startAt, endAt: cycle.endAt, energy } : undefined,
     tariffId: profile.tariffId,
     ftMonthKey,
     ftBahtPerKwh: ft.bahtPerKwh,
@@ -103,6 +136,7 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
     energyCoveredFromMs: incomplete ? coveredFromMs : undefined,
   };
 
+  if (!(await isUnchanged(cycle))) throw new Error(CYCLE_CHANGED);
   await saveReport(report);
   if (beforeEnd) {
     await upsertCycle({ ...cycle, status: 'pending' });
@@ -111,16 +145,14 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
   await upsertCycle({ ...cycle, status: waitForImport ? 'pending' : 'completed' });
 
   // Ensure next pending cycle exists — รอบที่รอไฟล์อาจปิดหลังรอบถัดไปถูกสร้างหรือแก้วันแล้ว
-  if ((await listCycles()).some((c) => c.endAt > cycle.endAt)) return report;
-  let next = nextCycleFromPrevious(cycle, profile.template);
-  // รอบสั้นที่จบในเดือนเดียวกับที่เริ่ม จะได้ id เดิม — ข้ามไปเดือนถัดไป ไม่งั้นเขียนทับรอบนี้
-  if (next.id === cycle.id) next = nextCycleFromPrevious(next, profile.template);
-  await upsertCycle(next);
+  const cycles = await listCycles();
+  if (cycles.some((c) => c.endAt > cycle.endAt)) return report;
+  await upsertCycle(nextCycleFromPrevious(cycle, cycles));
 
   return report;
 }
 
 export async function markCycleFailed(cycle: BillingCycle, message: string): Promise<void> {
-  await upsertCycle({ ...cycle, status: 'failed' });
+  if (await isUnchanged(cycle)) await upsertCycle({ ...cycle, status: 'failed' });
   console.error('[billing]', cycle.id, message);
 }

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ensureCurrentCycle } from '@/billing/catchup';
 import {
   deleteBillingCycle,
   getBillingProfile,
@@ -59,7 +60,10 @@ export function useBillingCycleMutation() {
 export function useDeleteBillingCycleMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (cycleId: string) => deleteBillingCycle(cycleId),
+    mutationFn: async (cycleId: string) => {
+      await deleteBillingCycle(cycleId);
+      await ensureCurrentCycle();
+    },
     onSuccess: () => {
       invalidateBillingData(queryClient);
     },

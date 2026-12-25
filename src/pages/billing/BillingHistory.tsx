@@ -177,7 +177,7 @@ export default function BillingHistory() {
               key="delete"
               title={
                 cycle.status === 'pending'
-                  ? 'รอบนี้ยังเปิดอยู่ — ลบแล้วระบบจะสร้างรอบใหม่เมื่อเปิด extension อีกครั้ง'
+                  ? 'รอบนี้ยังเปิดอยู่ — ลบแล้วระบบจะสร้างรอบใหม่ให้ทันที'
                   : deleteConfirmTitle
               }
               okText="ลบ"

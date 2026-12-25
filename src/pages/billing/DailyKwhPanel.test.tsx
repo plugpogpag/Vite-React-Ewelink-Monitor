@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { message } from 'antd';
 import { renderWithProviders } from '@/test/render';
 import { saveSubMeterRules } from '@/billing/subMeters';
 import DailyKwhPanel from './DailyKwhPanel';
@@ -56,7 +57,14 @@ vi.mock('@/hooks/useHoursKwhHistoryQuery', async () => {
   };
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  // ข้อความแจ้งเตือนของ antd อยู่นอก tree ของเทสต์ — ปิดให้จบก่อน jsdom ถูกถอด
+  await act(async () => {
+    message.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+});
 
 async function selectAndFetch(names: string[]) {
   renderWithProviders(<DailyKwhPanel />);
