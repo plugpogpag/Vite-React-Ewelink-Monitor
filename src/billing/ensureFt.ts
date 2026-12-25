@@ -8,6 +8,7 @@ import {
   upsertFtMonth,
   type FtLookup,
   type FtSource,
+  type FtTable,
 } from './ft';
 import type { BillingProfile, TariffId } from './types';
 import { currentFtMonthKey } from './types';
@@ -23,7 +24,7 @@ type FtMeta = {
 async function loadFtFromStorage(): Promise<void> {
   if (isFtHydrated() || typeof chrome === 'undefined' || !chrome.storage?.local) return;
   const result = await chrome.storage.local.get([FT_TABLE_KEY, FT_META_KEY]);
-  const table = result[FT_TABLE_KEY] as ReturnType<typeof getFtTableSnapshot> | undefined;
+  const table = result[FT_TABLE_KEY] as FtTable | undefined;
   const meta = result[FT_META_KEY] as FtMeta | undefined;
   if (table && Object.keys(table).length > 0) {
     const anySource = Object.values(meta?.monthSource ?? {})[0] ?? 'auto';
@@ -31,6 +32,12 @@ async function loadFtFromStorage(): Promise<void> {
   } else {
     applyFtTableSnapshot(getFtTableSnapshot(), 'seed');
   }
+}
+
+/** ค่า Ft ที่บันทึกไว้ สำหรับแสดงผล — แต่ละหน้ามีหน่วยความจำของตัวเอง จึงต้องอ่านจาก storage */
+export async function readStoredFtTable(): Promise<FtTable> {
+  const result = await chrome.storage.local.get(FT_TABLE_KEY);
+  return (result[FT_TABLE_KEY] as FtTable | undefined) ?? getFtTableSnapshot();
 }
 
 async function persistFt(monthKey: string, source: FtSource): Promise<void> {

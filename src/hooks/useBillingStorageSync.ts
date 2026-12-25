@@ -6,6 +6,7 @@ const PROFILE_KEY = 'billing_profile';
 const CYCLES_KEY = 'billing_cycles';
 const REPORTS_KEY = 'billing_reports';
 const IMPORTS_KEY = 'billing_energy_imports';
+const FT_TABLE_KEY = 'billing_ft_table';
 
 /** Invalidate billing queries when chrome.storage.local changes from another context. */
 export function useBillingStorageSync() {
@@ -29,6 +30,9 @@ export function useBillingStorageSync() {
       }
       if (IMPORTS_KEY in changes) {
         queryClient.invalidateQueries({ queryKey: queryKeys.energyImports() });
+      }
+      if (FT_TABLE_KEY in changes) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.ftTable() });
       }
     };
 

@@ -10,6 +10,7 @@ export const queryKeys = {
   billingCycles: () => [...queryKeys.billing(), 'cycles'] as const,
   billingReports: () => [...queryKeys.billing(), 'reports'] as const,
   billingReport: (cycleId: string) => [...queryKeys.billing(), 'report', cycleId] as const,
+  ftTable: () => [...queryKeys.billing(), 'ftTable'] as const,
   energyImports: () => [...queryKeys.billing(), 'energyImports'] as const,
   hoursKwh: (deviceId: string, rangeStartMs: number, asOfHourMs: number) =>
     [...queryKeys.billing(), 'hoursKwh', deviceId, rangeStartMs, asOfHourMs] as const,

@@ -8,6 +8,7 @@ import {
   setBillingProfile,
   upsertCycle,
 } from '@/billing/store';
+import { readStoredFtTable } from '@/billing/ensureFt';
 import type { BillingCycle, BillingProfile } from '@/billing/types';
 import { queryKeys } from './queryKeys';
 
@@ -15,6 +16,14 @@ export function useBillingProfileQuery() {
   return useQuery({
     queryKey: queryKeys.billingProfile(),
     queryFn: getBillingProfile,
+    staleTime: 5_000,
+  });
+}
+
+export function useFtTableQuery() {
+  return useQuery({
+    queryKey: queryKeys.ftTable(),
+    queryFn: readStoredFtTable,
     staleTime: 5_000,
   });
 }

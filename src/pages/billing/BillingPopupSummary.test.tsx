@@ -16,6 +16,7 @@ vi.mock('@/hooks/useBillingQuery', () => ({
   useBillingProfileQuery: vi.fn(),
   useBillingCyclesQuery: vi.fn(),
   useBillingReportsQuery: vi.fn(),
+  useFtTableQuery: () => ({ data: { '2026-02': { '1.1': 0.16 } }, isLoading: false }),
 }));
 
 import {
@@ -86,6 +87,7 @@ describe('BillingPopupSummary', () => {
     expect(screen.getAllByText('สรุปรอบบิล').length).toBeGreaterThan(0);
     expect(screen.getByText(/สถานะ กำลังใช้งาน/)).toBeInTheDocument();
     expect(screen.getByText(/อุปกรณ์ 1 เครื่อง/)).toBeInTheDocument();
+    expect(screen.getByText(/0\.16 บาท\/หน่วย/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ประวัติ \/ PDF/ })).toBeInTheDocument();
   });
 });

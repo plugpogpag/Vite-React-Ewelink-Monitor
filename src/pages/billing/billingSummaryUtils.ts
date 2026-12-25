@@ -1,5 +1,5 @@
 import { formatBaht, formatFtRate, formatKwh } from '@/billing/moneyFormat';
-import { getFtForTariff } from '@/billing/ft';
+import type { FtTable } from '@/billing/ft';
 import { describeFtMonthForCycle, ftMonthKeyForCycle } from '@/billing/ftMonth';
 import { resolveFtMonthKeyForCycle } from '@/billing/runBilling';
 import type { BillingCycle, BillingProfile, BillingReport } from '@/billing/types';
@@ -58,6 +58,7 @@ export function buildBillingSummaryLines(
   profile: BillingProfile,
   cycle: BillingCycle,
   report: BillingReport | undefined,
+  ftTable: FtTable,
 ): BillingSummaryLines {
   const ftMonthKey = resolveFtMonthKeyForCycle(cycle, profile);
 
@@ -70,17 +71,14 @@ export function buildBillingSummaryLines(
     };
   }
 
-  const ft =
-    profile.ftManualBahtPerKwh != null
-      ? { bahtPerKwh: profile.ftManualBahtPerKwh, source: 'manual' as const }
-      : getFtForTariff(profile.tariffId, ftMonthKey);
+  const ftRate = profile.ftManualBahtPerKwh ?? ftTable[ftMonthKey]?.[profile.tariffId];
 
   const monthLabel = describeProfileFtMonth(profile, cycle, ftMonthKey);
 
   return {
     line: `${formatBangkokRange(cycle.startAt, cycle.endAt)} · สถานะ ${CYCLE_STATUS_LABEL[cycle.status]} · อุปกรณ์ ${profile.deviceIds.length} เครื่อง`,
-    ftLine: ft
-      ? `${monthLabel} · ${formatFtRate(ft.bahtPerKwh)} บาท/หน่วย`
+    ftLine: ftRate != null
+      ? `${monthLabel} · ${formatFtRate(ftRate)} บาท/หน่วย`
       : `${monthLabel} · ยังไม่มีค่า (จะดึงตอนคำนวณ)`,
     forecastLine: '',
   };

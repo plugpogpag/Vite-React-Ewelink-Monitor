@@ -1,5 +1,5 @@
 import { formatFtRate } from '@/billing/moneyFormat';
-import { getFtForTariff } from '@/billing/ft';
+import type { FtTable } from '@/billing/ft';
 import { resolveFtMonthKeyForCycle } from '@/billing/runBilling';
 import type { BillingCycle, BillingProfile } from '@/billing/types';
 import { formatMonthKeyBE } from '@/utils/dateFormat';
@@ -15,13 +15,14 @@ export function billingFtMonthKey(
 export function computeFtLabel(
   profile: BillingProfile,
   cycle: BillingCycle | null,
+  ftTable: FtTable,
 ): string {
   if (profile.ftManualBahtPerKwh != null) {
     return `${formatFtRate(profile.ftManualBahtPerKwh)} บาท/หน่วย (มือ)`;
   }
   const monthKey = billingFtMonthKey(profile, cycle);
-  const ft = getFtForTariff(profile.tariffId, monthKey);
-  return ft
-    ? `${formatFtRate(ft.bahtPerKwh)} บาท/หน่วย (${ft.source}) · เดือน ${formatMonthKeyBE(monthKey)}`
+  const rate = ftTable[monthKey]?.[profile.tariffId];
+  return rate != null
+    ? `${formatFtRate(rate)} บาท/หน่วย · เดือน ${formatMonthKeyBE(monthKey)}`
     : 'ยังไม่มีค่า Ft';
 }

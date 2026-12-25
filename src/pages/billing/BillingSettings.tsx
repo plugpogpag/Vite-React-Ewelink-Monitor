@@ -15,6 +15,7 @@ import {
   useBillingCyclesQuery,
   useBillingProfileMutation,
   useBillingProfileQuery,
+  useFtTableQuery,
 } from '@/hooks/useBillingQuery';
 import { formatMonthKeyBE } from '@/utils/dateFormat';
 import BillingActions from './BillingActions';
@@ -28,6 +29,8 @@ import { forecastLabel, incompleteNote, preliminaryLabel } from './billingSummar
 import { billingFtMonthKey, computeFtLabel } from './billingSettingsUtils';
 
 const { Text } = Typography;
+
+const EMPTY_FT_TABLE = {};
 
 function defaultPendingCycle(profile: BillingProfile): BillingCycle {
   const shifted = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -65,6 +68,7 @@ export default function BillingSettings() {
   const queryClient = useQueryClient();
   const { data: storedProfile, isLoading: profileLoading } = useBillingProfileQuery();
   const { data: cycles = [] } = useBillingCyclesQuery();
+  const { data: ftTable = EMPTY_FT_TABLE, isLoading: ftTableLoading } = useFtTableQuery();
   const profileMutation = useBillingProfileMutation();
   const { data: auth } = useAuthStatusQuery();
   const { data: families = [] } = useFamiliesQuery(auth?.authenticated ?? false);
@@ -119,8 +123,8 @@ export default function BillingSettings() {
   }
 
   const ftLabel = useMemo(
-    () => computeFtLabel(profile, pendingCycle),
-    [profile, pendingCycle],
+    () => computeFtLabel(profile, pendingCycle, ftTable),
+    [profile, pendingCycle, ftTable],
   );
 
   const onRefreshFt = async () => {
@@ -198,7 +202,7 @@ export default function BillingSettings() {
     }
   };
 
-  if (profileLoading) {
+  if (profileLoading || ftTableLoading) {
     return (
       <Card title="ประมาณการค่าไฟ (กฟน.)">
         <Text type="secondary">กำลังโหลดการตั้งค่าบิล…</Text>

@@ -6,6 +6,7 @@ import {
   useBillingCyclesQuery,
   useBillingProfileQuery,
   useBillingReportsQuery,
+  useFtTableQuery,
 } from '@/hooks/useBillingQuery';
 import { tokens } from '@/theme/theme';
 import { buildBillingSummaryLines } from './billingSummaryUtils';
@@ -16,8 +17,9 @@ export default function BillingPopupSummary() {
   const { data: profile, isLoading: profileLoading } = useBillingProfileQuery();
   const { data: cycles = [], isLoading: cyclesLoading } = useBillingCyclesQuery();
   const { data: reports = {}, isLoading: reportsLoading } = useBillingReportsQuery();
+  const { data: ftTable = {}, isLoading: ftLoading } = useFtTableQuery();
 
-  const loading = profileLoading || cyclesLoading || reportsLoading;
+  const loading = profileLoading || cyclesLoading || reportsLoading || ftLoading;
 
   if (loading || !profile) {
     return (
@@ -55,7 +57,7 @@ export default function BillingPopupSummary() {
     );
   }
 
-  const { line, ftLine, forecastLine } = buildBillingSummaryLines(profile, current, reports[current.id]);
+  const { line, ftLine, forecastLine } = buildBillingSummaryLines(profile, current, reports[current.id], ftTable);
 
   return (
     <Card
