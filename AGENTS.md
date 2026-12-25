@@ -28,7 +28,25 @@ npm test
 
 Fix failures and re-run until green. Also run `npm run typecheck` when types/logic changed.
 
-### 2. Review squad (required)
+### 2. Test in real Edge (required)
+
+Every feature, fix or UI change must be used in the real extension in Edge **before it is reported as done**. Green unit tests do not replace this.
+
+```bash
+npm run build
+PW_CHANNEL=msedge node scripts/pw/launch.mjs   # keep running; separate profile in .pw-profile
+node scripts/pw/run.mjs <step.mjs>             # drives that window
+```
+
+- Reload the extension after a build, then do what the user would do, with real data where possible.
+- Test **every flow the change reaches**, not only the page that was edited. A change under `src/billing/` also needs a real run of "ดึงหน่วย + คำนวณรอบนี้".
+- Check the numbers against a separate calculation and look at a screenshot.
+- Back up any `chrome.storage.local` data the test changes and restore it afterwards.
+- Never flip a real switch without asking: it turns power on or off in the user's home.
+- If sign-in is needed, open the login page and let the user sign in.
+- Report what was tested in Edge and the result. If any part could not be tested, the task is **not done**: say which part and why.
+
+### 3. Review squad (required)
 
 Prefer subagents / skills:
 
@@ -42,14 +60,14 @@ Prefer subagents / skills:
 - No open PR / no `.git` → review the local diff or touched files; do not invent a GitHub comment.
 - Surface Important/Critical only.
 
-### 3. Loop (required)
+### 4. Loop (required)
 
 After review, if you fixed anything or findings remain:
 
 1. Apply Important/Critical fixes (or ask before skipping).
-2. Re-run **lint** + **build** + **test** until green.
+2. Re-run **lint** + **build** + **test** until green, then repeat the Edge test.
 3. Re-run the review squad on the new diff.
-4. Repeat until validate is green **and** review has no open Important/Critical issues.
+4. Repeat until validate is green, the Edge test passes **and** review has no open Important/Critical issues.
 
 Also enforced via [`.cursor/rules/dev-workflow.mdc`](./.cursor/rules/dev-workflow.mdc) (`alwaysApply: true`).
 

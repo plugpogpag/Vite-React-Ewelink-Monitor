@@ -17,11 +17,12 @@ describe('buildBillingSummaryLines', () => {
   };
 
   it('formats pending cycle without report', () => {
-    const result = buildBillingSummaryLines(profile, cycle, undefined);
+    const result = buildBillingSummaryLines(profile, cycle, undefined, {});
 
     expect(result.line).toContain('สถานะ กำลังใช้งาน');
     expect(result.line).toContain('อุปกรณ์ 2 เครื่อง');
     expect(result.ftLine).toContain('ยังไม่มีค่า');
+    expect(buildBillingSummaryLines(profile, cycle, undefined, { '2026-02': { '1.1': 0.16 } }).ftLine).toContain('0.16 บาท/หน่วย');
   });
 
   it('shows locked Ft month when mode is fixed', () => {
@@ -30,7 +31,7 @@ describe('buildBillingSummaryLines', () => {
       ftMonthMode: 'fixed' as const,
       ftMonthKey: '2026-03',
     };
-    const result = buildBillingSummaryLines(fixed, cycle, undefined);
+    const result = buildBillingSummaryLines(fixed, cycle, undefined, {});
     expect(result.ftLine).toContain('ล็อกเดือน');
     expect(result.ftLine).toContain('มี.ค. 2569');
   });
@@ -60,7 +61,7 @@ describe('buildBillingSummaryLines', () => {
       createdAt: Date.now(),
     };
 
-    const result = buildBillingSummaryLines(profile, cycle, report);
+    const result = buildBillingSummaryLines(profile, cycle, report, {});
 
     expect(result.line).toContain('123.45 หน่วย');
     expect(result.line).toContain('480.43 บาท');

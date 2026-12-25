@@ -7,6 +7,13 @@ export type ReleaseNote = {
 /** Newest first — แท็บเกี่ยวกับแสดงทุกรุ่น ไม่ใช่แค่รุ่นปัจจุบัน */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.3.1',
+    title: 'แก้การแสดงค่า Ft',
+    highlights: [
+      'หน้าตั้งค่าบิลและป๊อปอัปแสดงค่า Ft ที่บันทึกไว้ ไม่ขึ้นว่า “ยังไม่มีค่า” ทั้งที่มีแล้ว',
+    ],
+  },
+  {
     version: '1.3.0',
     title: 'โปรไฟล์หักมิเตอร์ย่อย',
     highlights: [

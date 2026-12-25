@@ -17,12 +17,18 @@ describe('computeFtLabel', () => {
       ftManualBahtPerKwh: 0.3972,
     };
 
-    expect(computeFtLabel(profile, cycle)).toBe('0.40 บาท/หน่วย (มือ)');
+    expect(computeFtLabel(profile, cycle, {})).toBe('0.40 บาท/หน่วย (มือ)');
   });
 
   it('shows missing Ft message when no cached Ft exists', () => {
     const profile = defaultBillingProfile();
 
-    expect(computeFtLabel(profile, cycle)).toBe('ยังไม่มีค่า Ft');
+    expect(computeFtLabel(profile, cycle, {})).toBe('ยังไม่มีค่า Ft');
+  });
+
+  it('shows the stored rate of the month the cycle ends in', () => {
+    expect(computeFtLabel(defaultBillingProfile(), cycle, { '2026-02': { '1.1': 0.16 } })).toBe(
+      '0.16 บาท/หน่วย · เดือน ก.พ. 2569',
+    );
   });
 });
