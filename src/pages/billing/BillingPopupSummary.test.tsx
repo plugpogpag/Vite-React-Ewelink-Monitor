@@ -84,7 +84,7 @@ describe('BillingPopupSummary', () => {
     renderWithProviders(<BillingPopupSummary />);
 
     expect(screen.getAllByText('สรุปรอบบิล').length).toBeGreaterThan(0);
-    expect(screen.getByText(/สถานะ pending/)).toBeInTheDocument();
+    expect(screen.getByText(/สถานะ กำลังใช้งาน/)).toBeInTheDocument();
     expect(screen.getByText(/อุปกรณ์ 1 เครื่อง/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ประวัติ \/ PDF/ })).toBeInTheDocument();
   });

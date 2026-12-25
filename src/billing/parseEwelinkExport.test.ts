@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
 import { bangkokMs } from './cycle';
-import { filterPointsFromAnchor, parseEwelinkExportRows } from './parseEwelinkExport';
+import { filterPointsFromAnchor, parseEwelinkExportBuffer, parseEwelinkExportRows } from './parseEwelinkExport';
 import { mergedHistoryRows, mergeHourlyAndImportKwh } from './mergeHourlyEnergy';
 
 describe('parseEwelinkExportRows', () => {
@@ -33,6 +34,35 @@ describe('parseEwelinkExportRows', () => {
       ['2026/08/01', '10:00-11:00', '2'],
     ];
     expect(parseEwelinkExportRows(rows).points).toHaveLength(2);
+  });
+});
+
+describe('parseEwelinkExportBuffer', () => {
+  const expected = [
+    { startMs: bangkokMs(2026, 12, 5, 9, 0), kwh: 0.11 },
+    { startMs: bangkokMs(2026, 12, 20, 23, 0), kwh: 1234.5 },
+  ];
+  const csv = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+
+  it.each([
+    ['yyyy/mm/dd', 'date,time,consumption(KWh)\n2026/12/05,09:00-10:00,0.11\n2026/12/20,23:00-00:00,"1,234.50"\n'],
+    ['BOM, CRLF, yyyy-mm-dd', '\uFEFFdate,time,consumption\r\n2026-12-05,09:00,0.11\r\n2026-12-20,23:00,1234.5\r\n'],
+    ['Thai headers', 'วันที่,ช่วงเวลา,หน่วย\n2026/12/05,09:00-10:00,0.11\n2026/12/20,23:00-00:00,1234.5\n'],
+    ['dd/mm/yyyy', 'date,time,consumption\n05/12/2026,09:00-10:00,0.11\n20/12/2026,23:00-00:00,1234.5\n'],
+  ])('reads CSV: %s', (_name, text) => {
+    expect(parseEwelinkExportBuffer(csv(text), 'Export.CSV').points).toEqual(expected);
+  });
+
+  it('still reads XLSX', () => {
+    const wb = XLSX.utils.book_new();
+    const rows = [
+      ['date', 'time', 'consumption(KWh)'],
+      ['2026/12/05', '09:00-10:00', 0.11],
+      ['2026/12/20', '23:00-00:00', 1234.5],
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1');
+    const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    expect(parseEwelinkExportBuffer(buffer, 'a.xlsx').points).toEqual(expected);
   });
 });
 

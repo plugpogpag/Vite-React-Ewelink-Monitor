@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultBillingProfile } from '@/billing/store';
 import type { BillingCycle, BillingReport } from '@/billing/types';
-import { buildBillingSummaryLines } from './billingSummaryUtils';
+import { buildBillingSummaryLines, incompleteNote, preliminaryLabel } from './billingSummaryUtils';
 
 describe('buildBillingSummaryLines', () => {
   const cycle: BillingCycle = {
@@ -19,7 +19,7 @@ describe('buildBillingSummaryLines', () => {
   it('formats pending cycle without report', () => {
     const result = buildBillingSummaryLines(profile, cycle, undefined);
 
-    expect(result.line).toContain('สถานะ pending');
+    expect(result.line).toContain('สถานะ กำลังใช้งาน');
     expect(result.line).toContain('อุปกรณ์ 2 เครื่อง');
     expect(result.ftLine).toContain('ยังไม่มีค่า');
   });
@@ -66,5 +66,20 @@ describe('buildBillingSummaryLines', () => {
     expect(result.line).toContain('480.43 บาท');
     expect(result.ftLine).toContain('0.40');
     expect(result.ftLine).toContain('auto');
+  });
+});
+
+describe('report notes', () => {
+  const report = { energyIncomplete: true, energyCoveredFromMs: 200 } as BillingReport;
+
+  it('blames the start of the cycle only when the start is missing', () => {
+    expect(incompleteNote(report, 100)).toContain('มีข้อมูลตั้งแต่');
+    expect(incompleteNote(report, 200)).toBe('ข้อมูลหน่วยขาดบางชั่วโมง');
+    expect(incompleteNote({ ...report, energyIncomplete: undefined }, 100)).toBe('');
+  });
+
+  it('labels only reports made before the cycle ended', () => {
+    expect(preliminaryLabel(report)).toBe('');
+    expect(preliminaryLabel({ ...report, asOfMs: 300 })).toContain('ยอดชั่วคราวถึง');
   });
 });

@@ -22,6 +22,7 @@ import { useFamiliesQuery } from '@/hooks/useAuthQuery';
 import { useDevicesQuery } from '@/hooks/useDevicesQuery';
 import { useDeviceStatusesFromDevices } from '@/hooks/useDeviceStatusesFromDevices';
 import { useDeviceRealtimeSync } from '@/hooks/useDeviceRealtimeSync';
+import { queryKeys } from '@/hooks/queryKeys';
 import { useLanTransport } from '@/hooks/useLanTransport';
 import { logout } from '@/utils/api';
 import { classifyDevice } from '@/utils/deviceKind';
@@ -31,6 +32,7 @@ import { tokens } from '@/theme/theme';
 import WsMonitorPanel from '@/pages/popup/WsMonitorPanel';
 
 const BillingPopupSummary = lazy(() => import('@/pages/billing/BillingPopupSummary'));
+const ImportReminder = lazy(() => import('@/pages/billing/ImportReminder'));
 
 const { Text } = Typography;
 
@@ -83,7 +85,9 @@ export default function DashboardView() {
 
   const handleLogout = async () => {
     await logout();
-    queryClient.clear();
+    // clear() ไม่แจ้งหน้าที่เปิดอยู่ — ต้องตั้งสถานะเองให้สลับไปหน้าล็อกอิน แล้วค่อยลบข้อมูลที่เหลือ
+    queryClient.setQueryData(queryKeys.auth(), { authenticated: false });
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[1] !== queryKeys.auth()[1] });
   };
 
   const handleRefresh = () => {
@@ -157,6 +161,10 @@ export default function DashboardView() {
             { label: 'Monitor', value: 'monitor' },
           ]}
         />
+
+        <Suspense fallback={null}>
+          <ImportReminder devices={devices} />
+        </Suspense>
 
         {tab === 'devices' ? (
           <Segmented

@@ -14,8 +14,9 @@ import {
 } from '@/hooks/useBillingQuery';
 import { useAuthStatusQuery, useFamiliesQuery } from '@/hooks/useAuthQuery';
 import { useDevicesQuery } from '@/hooks/useDevicesQuery';
-import { formatBangkokDateTime, formatBangkokRange, formatMonthKeyBE } from '@/utils/dateFormat';
+import { formatBangkokRange, formatMonthKeyBE } from '@/utils/dateFormat';
 import { tokens } from '@/theme/theme';
+import { CYCLE_STATUS_LABEL, forecastLabel, incompleteNote, preliminaryLabel } from './billingSummaryUtils';
 
 const { Text, Title } = Typography;
 
@@ -84,6 +85,14 @@ export default function BillingHistory() {
     return mergePerDeviceCosts(named, selected.breakdown);
   }, [selected, deviceNameById]);
 
+  const selectedNotes = selected
+    ? [
+        preliminaryLabel(selected),
+        forecastLabel(selected),
+        incompleteNote(selected, cycles.find((c) => c.id === selected.cycleId)?.startAt),
+      ].filter(Boolean)
+    : [];
+
   const onDelete = async (cycle: BillingCycle) => {
     setDeletingId(cycle.id);
     try {
@@ -109,9 +118,12 @@ export default function BillingHistory() {
       report.breakdown,
     );
     await openPrintReport({
-      cycleLabel: cycle
-        ? formatRange(cycle.startAt, cycle.endAt)
-        : report.cycleId,
+      cycleLabel: [
+        cycle ? formatRange(cycle.startAt, cycle.endAt) : report.cycleId,
+        preliminaryLabel(report),
+      ]
+        .filter(Boolean)
+        .join(' · '),
       tariffId: report.tariffId,
       ftMonthKey: report.ftMonthKey ?? '—',
       ftBahtPerKwh: report.ftBahtPerKwh,
@@ -189,13 +201,15 @@ export default function BillingHistory() {
                 title={
                   <Space>
                     <Text>{formatRange(cycle.startAt, cycle.endAt)}</Text>
-                    <Tag color={STATUS_COLOR[cycle.status]}>{cycle.status}</Tag>
+                    <Tag color={STATUS_COLOR[cycle.status]}>
+                      {report?.waiting ? 'รอไฟล์นำเข้า' : CYCLE_STATUS_LABEL[cycle.status]}
+                    </Tag>
                   </Space>
                 }
                 description={
                   report
-                    ? `${formatKwh(report.totalKWh)} หน่วย · ${formatBaht(report.breakdown.grandTotal)} บาท · Ft ${formatFtRate(report.ftBahtPerKwh)}`
-                    : 'ยังไม่มี snapshot'
+                    ? `${formatKwh(report.totalKWh)} หน่วย · ${formatBaht(report.breakdown.grandTotal)} บาท · Ft ${formatFtRate(report.ftBahtPerKwh)}${report.asOfMs == null ? '' : ` · ${preliminaryLabel(report)}`}`
+                    : 'ยังไม่ได้คำนวณ'
                 }
               />
             </List.Item>
@@ -220,13 +234,11 @@ export default function BillingHistory() {
               {formatFtRate(selected.ftBahtPerKwh)} บาท/หน่วย ({selected.ftSource})
               <br />
               รวม {formatKwh(selected.totalKWh)} kWh · {formatBaht(selected.breakdown.grandTotal)} บาท
-              {selected.energyIncomplete && selected.energyCoveredFromMs != null ? (
-                <>
-                  <br />
-                  ข้อมูลหน่วยไม่ครบทั้งรอบ — มีข้อมูลตั้งแต่{' '}
-                  {formatBangkokDateTime(selected.energyCoveredFromMs)}
-                </>
-              ) : null}
+              {selectedNotes.map((note) => (
+                <span key={note} style={{ display: 'block' }}>
+                  {note}
+                </span>
+              ))}
             </Text>
 
             <div>
@@ -265,7 +277,7 @@ export default function BillingHistory() {
                       key: 'sharePercent',
                       align: 'right',
                       width: 72,
-                      render: (_: unknown, row: { kWh: number }) => (
+                      render: (_: unknown, row) => (
                         <Text style={mono}>
                           {formatPercent(kwhSharePercent(row.kWh, selected.totalKWh))}
                         </Text>

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo, useState, type Key } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
@@ -21,7 +22,15 @@ import {
   type DeviceHourSeries,
   type PivotedHistoryRow,
 } from '@/billing/energyHistoryPivot';
+import {
+  applySubMeterNetting,
+  loadSubMeterRules,
+  saveSubMeterRules,
+  withRequiredSubMeters,
+  type SubMeterRule,
+} from '@/billing/subMeters';
 import { computeEnergyHistoryStats } from '@/billing/energyHistoryStats';
+import { supportsHourlyKwh } from '@/billing/hourlySupport';
 import { filterHoursKwhRowsByRange } from '@/billing/hoursKwhRows';
 import { bangkokMs } from '@/billing/cycle';
 import { formatKwh } from '@/billing/moneyFormat';
@@ -44,6 +53,8 @@ const { RangePicker } = DatePicker;
 
 const HOUR_MS = 60 * 60 * 1000;
 const EMPTY_SERIES: DeviceHourSeries[] = [];
+const EMPTY_RULES: SubMeterRule[] = [];
+const SUB_METER_RULES_KEY = ['energySubMeterRules'] as const;
 
 function startOfSelectedDayMs(d: Dayjs): number {
   return bangkokMs(d.year(), d.month() + 1, d.date(), 0, 0);
@@ -122,6 +133,7 @@ export default function DailyKwhPanel() {
           name: d.itemData.name || d.itemData.deviceid,
           model: d.itemData.productModel,
           apikey: d.itemData.apikey,
+          hourly: supportsHourlyKwh(d.itemData),
         })),
     [deviceList],
   );
@@ -136,10 +148,32 @@ export default function DailyKwhPanel() {
   const [chartStyle, setChartStyle] = useState<ChartStyle>('line');
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(() => defaultRange());
   
+  const queryClient = useQueryClient();
+  const { data: subRules = EMPTY_RULES } = useQuery({
+    queryKey: SUB_METER_RULES_KEY,
+    queryFn: loadSubMeterRules,
+  });
+  const saveRules = useMutation({
+    mutationFn: async (next: SubMeterRule[]) => {
+      await saveSubMeterRules(next);
+      return next;
+    },
+    onSuccess: (next) => queryClient.setQueryData(SUB_METER_RULES_KEY, next),
+  });
+  const updateRules = (next: SubMeterRule[]) => {
+    queryClient.setQueryData(SUB_METER_RULES_KEY, next);
+    saveRules.mutate(next);
+  };
+
   const mutation = useHoursKwhHistoryMutation();
+  const netResult = useMemo(
+    () => applySubMeterNetting(mutation.data?.series ?? EMPTY_SERIES, subRules),
+    [mutation.data?.series, subRules],
+  );
+  // มิเตอร์ย่อยที่ไม่ได้เลือกถูกดึงมาเพื่อหักลบเท่านั้น ไม่ต้องแสดง
   const series = useMemo(
-    () => mutation.data?.series ?? EMPTY_SERIES,
-    [mutation.data?.series],
+    () => netResult.series.filter((s) => deviceIds.includes(s.deviceId)),
+    [netResult.series, deviceIds],
   );
   const fetchedAt = mutation.data?.fetchedAt ?? null;
 
@@ -169,6 +203,13 @@ export default function DailyKwhPanel() {
       startOfSelectedDayMs(range[1]),
     );
   }, [windowedSeries, range, viewMode]);
+  const unnettedMains = useMemo(
+    () =>
+      subRules
+        .filter((r) => series.some((s) => s.deviceId === r.mainId) && !netResult.netted[r.mainId])
+        .map((r) => meterNameById[r.mainId] ?? r.mainId),
+    [subRules, series, netResult.netted, meterNameById],
+  );
 
   const rowsResetKey = useMemo(
     () =>
@@ -215,7 +256,7 @@ export default function DailyKwhPanel() {
       return;
     }
 
-    const selected = deviceIds
+    const selected = withRequiredSubMeters(deviceIds, subRules)
       .map((id) => meters.find((m) => m.id === id))
       .filter((m): m is (typeof meters)[number] => Boolean(m));
     if (selected.length === 0) {
@@ -231,7 +272,7 @@ export default function DailyKwhPanel() {
             message.warning(data.warnings.join(' · '));
             return;
           }
-          message.success(`ดึงข้อมูล ${data.series.length} มิเตอร์แล้ว`);
+          message.success(`ดึงข้อมูล ${data.series.filter((s) => deviceIds.includes(s.deviceId)).length} มิเตอร์แล้ว`);
         },
         onError: (err) => {
           message.error(err instanceof Error ? err.message : 'ดึงประวัติหน่วยไม่สำเร็จ');
@@ -260,8 +301,11 @@ export default function DailyKwhPanel() {
       });
     }
     for (const id of series.map((s) => s.deviceId)) {
+      const subs = netResult.netted[id];
       cols.push({
-        title: meterNameById[id] ?? id,
+        title: subs
+          ? `${meterNameById[id] ?? id} (ไม่รวม ${subs.map((s) => meterNameById[s] ?? s).join(', ')})`
+          : (meterNameById[id] ?? id),
         key: id,
         align: 'right',
         width: 120,
@@ -280,7 +324,7 @@ export default function DailyKwhPanel() {
       });
     }
     return cols;
-  }, [viewMode, series, meterNameById]);
+  }, [viewMode, series, meterNameById, netResult.netted]);
 
   return (
     <Card
@@ -295,6 +339,75 @@ export default function DailyKwhPanel() {
           message="ดูหน่วยรายวันหรือรายชั่วโมง — เลือกมิเตอร์และช่วงเวลาได้อิสระ"
           description="ข้อมูลสดจากมิเตอร์ประมาณ 31 วัน วันที่เก่ากว่านั้นมาจากไฟล์ที่นำเข้า ช่วงที่ซ้อนกันใช้ค่าจากมิเตอร์"
         />
+
+        {meters.length > 1 ? (
+          <div>
+            <Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
+              มิเตอร์ซ้อน — หักหน่วยของมิเตอร์ย่อย (เช่น ปลั๊กไฟ) ออกจากมิเตอร์หลัก (เช่น ทั้งชั้น) ทุกชั่วโมง
+            </Text>
+            <Space direction="vertical" size="small">
+              {subRules.map((rule, idx) => (
+                <Space key={rule.mainId || idx} wrap>
+                  <Select
+                    style={{ minWidth: 200 }}
+                    placeholder="มิเตอร์หลัก"
+                    value={rule.mainId || undefined}
+                    onChange={(mainId: string) =>
+                      updateRules(subRules.map((r, i) => (i === idx ? { ...r, mainId } : r)))
+                    }
+                    options={meters
+                      .filter((m) => m.id === rule.mainId || !subRules.some((r) => r.mainId === m.id))
+                      .map((m) => ({ value: m.id, label: m.name }))}
+                  />
+                  <Text type="secondary">−</Text>
+                  <Select
+                    mode="multiple"
+                    style={{ minWidth: 240 }}
+                    placeholder="มิเตอร์ย่อย"
+                    value={rule.subIds}
+                    onChange={(subIds: string[]) =>
+                      updateRules(subRules.map((r, i) => (i === idx ? { ...r, subIds } : r)))
+                    }
+                    options={meters
+                      .filter((m) => m.id !== rule.mainId)
+                      .map((m) => ({ value: m.id, label: m.name }))}
+                  />
+                  <Button
+                    size="small"
+                    danger
+                    type="link"
+                    onClick={() => updateRules(subRules.filter((_, i) => i !== idx))}
+                  >
+                    ลบ
+                  </Button>
+                </Space>
+              ))}
+              <Button
+                size="small"
+                onClick={() => updateRules([...subRules, { mainId: '', subIds: [] }])}
+              >
+                + เพิ่มคู่มิเตอร์
+              </Button>
+            </Space>
+          </div>
+        ) : null}
+
+        {unnettedMains.length > 0 ? (
+          <Alert
+            type="warning"
+            showIcon
+            message={`ยังไม่ได้หักมิเตอร์ย่อยออกจาก ${unnettedMains.join(', ')}`}
+            description="มิเตอร์ย่อยไม่มีประวัติรายชั่วโมงจากคลาวด์ — export ประวัติของมิเตอร์ย่อยจาก eWeLink Web แล้วนำเข้าที่การ์ด &quot;นำเข้าประวัติจาก eWeLink Web (XLSX)&quot; ด้านล่าง จากนั้นกดดึงข้อมูลใหม่"
+          />
+        ) : null}
+
+        {Object.keys(netResult.clampedHours).length > 0 ? (
+          <Alert
+            type="warning"
+            showIcon
+            message={`มี ${Object.values(netResult.clampedHours).reduce((a, b) => a + b, 0)} ชั่วโมงที่มิเตอร์ย่อยมากกว่ามิเตอร์หลัก (ปัดเป็น 0) — อาจเพราะเวลาบันทึกของสองเครื่องไม่ตรงกัน`}
+          />
+        ) : null}
 
         {!authenticated ? (
           <Alert type="warning" showIcon message="ล็อกอิน eWeLink จาก popup ก่อน" />

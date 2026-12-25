@@ -1,3 +1,4 @@
+import { supportsHourlyKwh } from '@/billing/hourlySupport';
 import {
   buildOAuthUrl,
   exchangeCode,
@@ -267,12 +268,19 @@ async function readCachedHundredDays(
   return { hundredDaysKwhData: hex, params: status.params };
 }
 
-/** Resolve deviceid → apikey + display name from all families. */
-async function resolveDeviceThings(
+export type DeviceThing = {
+  apikey?: string;
+  name: string;
+  /** false = คลาวด์ไม่มีประวัติรายชั่วโมงของเครื่องนี้ */
+  hourly: boolean;
+};
+
+/** Resolve deviceid → apikey, display name and hourly support from all families. */
+export async function resolveDeviceThings(
   deviceIds: string[],
-): Promise<Map<string, { apikey?: string; name: string }>> {
+): Promise<Map<string, DeviceThing>> {
   const wanted = new Set(deviceIds);
-  const out = new Map<string, { apikey?: string; name: string }>();
+  const out = new Map<string, DeviceThing>();
   const families = await fetchFamilies();
   for (const family of families.familyList ?? []) {
     const things = await fetchDevices(family.id);
@@ -283,6 +291,7 @@ async function resolveDeviceThings(
       out.set(id, {
         apikey: thing.itemData.apikey ?? prev?.apikey,
         name: thing.itemData.name?.trim() || thing.itemData.deviceid,
+        hourly: supportsHourlyKwh(thing.itemData),
       });
     }
   }

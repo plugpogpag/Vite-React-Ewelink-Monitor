@@ -171,9 +171,9 @@ export function parseEwelinkExportRows(rows: unknown[][]): ParsedEwelinkExport {
 }
 
 export function parseEwelinkExportBuffer(buffer: ArrayBuffer, fileName: string): ParsedEwelinkExport {
-  const lower = fileName.toLowerCase();
-  const bookType = lower.endsWith('.csv') ? 'csv' : 'xlsx';
-  const wb = XLSX.read(buffer, { type: 'array', cellDates: true, raw: false });
+  // CSV: เก็บเป็นข้อความตามไฟล์ ไม่งั้น xlsx แปลงวันที่เป็น m/d/yy แล้วอ่านกลับไม่ได้
+  const isCsv = fileName.toLowerCase().endsWith('.csv');
+  const wb = XLSX.read(buffer, { type: 'array', cellDates: true, raw: isCsv, codepage: 65001 });
   const sheet = wb.Sheets[wb.SheetNames[0]!];
   if (!sheet) {
     throw new Error('ไฟล์ไม่มีชีตข้อมูล');
@@ -184,7 +184,6 @@ export function parseEwelinkExportBuffer(buffer: ArrayBuffer, fileName: string):
     raw: false,
     dateNF: 'yyyy/mm/dd',
   });
-  void bookType;
   return parseEwelinkExportRows(rows);
 }
 

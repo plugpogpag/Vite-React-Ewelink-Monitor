@@ -53,6 +53,20 @@ After review, if you fixed anything or findings remain:
 
 Also enforced via [`.cursor/rules/dev-workflow.mdc`](./.cursor/rules/dev-workflow.mdc) (`alwaysApply: true`).
 
+## Version bump (required, without being asked)
+
+When a task changes what users see or get (feature, fix, UI, bill results), run this once before the final validate:
+
+```bash
+npm run bump <patch|minor|major> "หัวข้อรุ่น" "สิ่งที่เปลี่ยนข้อ 1" "ข้อ 2"
+```
+
+- `patch` = fixes only · `minor` = something new · `major` = existing setups stop working.
+- Write Thai highlights from the user's point of view; list only what the diff really does.
+- While the version is not in `main` yet, the script adds the highlights to that release instead of bumping again, so run it for every task.
+- Skip it for tests, docs, tooling and refactors. Do not edit version numbers by hand.
+- Tell the user the resulting version. Committing still needs their request.
+
 ## Project notes
 
 - Chrome extension: Vite + React 19 + Ant Design + TanStack Query + Chart.js

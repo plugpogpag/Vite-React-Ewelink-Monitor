@@ -126,13 +126,20 @@ export default function Options() {
   const [activeTab, setActiveTab] = useState<OptionsTab>('connect');
 
   useEffect(() => {
-    void chrome.storage.local.get(OPTIONS_TAB_KEY).then((result) => {
-      const tab = result[OPTIONS_TAB_KEY] as OptionsTab | undefined;
+    const openRequested = (tab: OptionsTab | undefined) => {
       if (tab && TAB_ITEMS.some((t) => t.key === tab)) {
         setActiveTab(tab);
         void chrome.storage.local.remove(OPTIONS_TAB_KEY);
       }
-    });
+    };
+    // หน้านี้อาจเปิดค้างอยู่แล้วตอนกดปุ่มจาก popup หรือจากแท็บอื่นในหน้าเดียวกัน
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>) =>
+      openRequested(changes[OPTIONS_TAB_KEY]?.newValue as OptionsTab | undefined);
+    chrome.storage.onChanged.addListener(onChanged);
+    void chrome.storage.local
+      .get(OPTIONS_TAB_KEY)
+      .then((result) => openRequested(result[OPTIONS_TAB_KEY] as OptionsTab | undefined));
+    return () => chrome.storage.onChanged.removeListener(onChanged);
   }, []);
 
   return (

@@ -1,6 +1,6 @@
 {
   "name": "vite-react-ewelink-monitor",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "eWeLink device monitoring + MEA billing estimate — Chrome extension (decimal.js, MegaMan.EXE theme)",
   "license": "MIT",
   "type": "module",
@@ -14,6 +14,7 @@
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bump": "node scripts/bump-version.mjs",
     "pack:team": "bash scripts/pack-team-zip.sh",
     "pack:store": "bash scripts/pack-store-zip.sh"
   },
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.0.0-beta.32",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.1.11",
     "@testing-library/jest-dom": "^7.0.0",
     "@testing-library/react": "^16.3.2",

@@ -27,7 +27,7 @@ export default function DeviceSelector({ devices, value, onChange }: Props) {
         style={{ marginTop: 8 }}
         type="info"
         showIcon
-        message="เลือกเฉพาะมิเตอร์ไฟฟ้า (เช่น POWCT) — สวิตช์ไฟธรรมดาจะ error 4002 ตอนดึงหน่วย"
+        message="เลือกได้เฉพาะเครื่องที่มีมิเตอร์ — สวิตช์ธรรมดาไม่มีข้อมูลหน่วยไฟ"
       />
       <Checkbox.Group
         style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}
@@ -43,7 +43,8 @@ export default function DeviceSelector({ devices, value, onChange }: Props) {
           </Checkbox>
         ))}
         {others.map((d) => (
-          <Checkbox key={d.id} value={d.id}>
+          // ที่เคยติ๊กไว้แล้วต้องเอาออกได้
+          <Checkbox key={d.id} value={d.id} disabled={!value.includes(d.id)}>
             {d.name}
             <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
               ไม่มีมิเตอร์{d.model ? ` · ${d.model}` : ''}

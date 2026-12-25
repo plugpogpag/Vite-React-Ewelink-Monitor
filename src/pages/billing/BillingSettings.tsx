@@ -16,13 +16,15 @@ import {
   useBillingProfileMutation,
   useBillingProfileQuery,
 } from '@/hooks/useBillingQuery';
-import { formatMonthKeyBE, formatBangkokDateTime } from '@/utils/dateFormat';
+import { formatMonthKeyBE } from '@/utils/dateFormat';
 import BillingActions from './BillingActions';
 import CycleTemplateForm from './CycleTemplateForm';
 import DemandInput from './DemandInput';
 import DeviceSelector, { isEnergyMeterDevice } from './DeviceSelector';
 import FtSettingsPanel from './FtSettingsPanel';
+import ImportReminder from './ImportReminder';
 import TariffSelector from './TariffSelector';
+import { forecastLabel, incompleteNote, preliminaryLabel } from './billingSummaryUtils';
 import { billingFtMonthKey, computeFtLabel } from './billingSettingsUtils';
 
 const { Text } = Typography;
@@ -160,12 +162,16 @@ export default function BillingSettings() {
       invalidateBillingData(queryClient);
       const report = await runBillingForCycle(target);
       invalidateBillingData(queryClient);
-      const base = `คำนวณแล้ว: ${formatKwh(report.totalKWh)} หน่วย · ${formatBaht(report.breakdown.grandTotal)} บาท · Ft ${formatMonthKeyBE(report.ftMonthKey)}`;
-      if (report.energyIncomplete && report.energyCoveredFromMs != null) {
-        message.warning(
-          `${base} — ประวัติไม่ครบทั้งรอบ (มีข้อมูลประมาณตั้งแต่ ${formatBangkokDateTime(report.energyCoveredFromMs)}) ช่วงต้นรอบอาจขาดถ้าอยู่นอกหน้าต่าง ~31 วันของมิเตอร์ — ลองอัปโหลดไฟล์ export จาก eWeLink`,
-          8,
-        );
+      const base = [
+        `คำนวณแล้ว: ${formatKwh(report.totalKWh)} หน่วย · ${formatBaht(report.breakdown.grandTotal)} บาท · Ft ${formatMonthKeyBE(report.ftMonthKey)}`,
+        preliminaryLabel(report),
+        forecastLabel(report),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const note = incompleteNote(report, target.startAt);
+      if (note) {
+        message.warning(`${base} — ${note} — ลองอัปโหลดไฟล์ export จาก eWeLink`, 8);
       } else {
         message.success(base);
       }
@@ -216,6 +222,8 @@ export default function BillingSettings() {
             message="ล็อกอิน eWeLink จาก popup ก่อน เพื่อเลือกรายการอุปกรณ์"
           />
         ) : null}
+
+        <ImportReminder devices={deviceList} />
 
         <DeviceSelector
           devices={devices}
