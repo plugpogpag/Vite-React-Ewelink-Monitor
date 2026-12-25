@@ -1,13 +1,11 @@
 import {
+  billEndedCycles,
   catchupPendingCycles,
-  cycleIdFromAlarm,
   isBillingAlarm,
   isFtRefreshAlarm,
   runScheduledFtRefresh,
-  scheduleCycleAlarms,
 } from '@/billing/catchup';
-import { listCycles } from '@/billing/store';
-import { markCycleFailed, runBillingForCycle } from '@/billing/runBilling';
+import { IMPORTS_KEY } from '@/billing/energyImportStore';
 import { startLogin } from '@/utils/api';
 import {
   isStartLoginRequest,
@@ -44,22 +42,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return true;
 });
 
+// ล้างของเก่าจากระบบเก็บยอดรายวัน (เลิกใช้แล้ว — ใช้ไฟล์ XLSX แทน)
+void chrome.alarms?.clear('energy-daily-snapshot');
+void chrome.storage.local.remove('energy_daily_kwh_snapshots');
+
 chrome.alarms?.onAlarm.addListener((alarm) => {
   if (isFtRefreshAlarm(alarm.name)) {
     void runScheduledFtRefresh().catch((err) => console.warn('[billing] Ft alarm', err));
     return;
   }
   if (!isBillingAlarm(alarm.name)) return;
-  const cycleId = cycleIdFromAlarm(alarm.name);
-  void (async () => {
-    const cycles = await listCycles();
-    const cycle = cycles.find((c) => c.id === cycleId);
-    if (!cycle || cycle.status === 'completed') return;
-    try {
-      await runBillingForCycle(cycle);
-      await scheduleCycleAlarms();
-    } catch (err) {
-      await markCycleFailed(cycle, err instanceof Error ? err.message : String(err));
-    }
-  })();
+  void billEndedCycles().catch((err) => console.error('[billing] cycle alarm failed', err));
+});
+
+// ไฟล์ใหม่อาจทำให้รอบที่รออยู่ปิดได้
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || !(IMPORTS_KEY in changes)) return;
+  void billEndedCycles().catch((err) => console.error('[billing] close after import failed', err));
 });

@@ -1,8 +1,10 @@
 import { listCycles, getReport, getBillingProfile, upsertCycle } from './store';
 import { buildDefaultCycle } from './cycle';
+import { importCoveredTo, listEnergyImports } from './energyImportStore';
 import { refreshFtAuto } from './ensureFt';
 import { ftMonthKeyForCycle } from './ftMonth';
 import { markCycleFailed, runBillingForCycle } from './runBilling';
+import type { BillingCycle } from './types';
 
 const ALARM_PREFIX = 'billing-cycle-end:';
 export const FT_REFRESH_ALARM = 'billing-ft-refresh';
@@ -24,6 +26,7 @@ export async function scheduleCycleAlarms(): Promise<void> {
   const cycles = await listCycles();
   const pending = cycles.filter((c) => c.status === 'pending');
   for (const c of pending) {
+    if (await isWaitingForImport(c)) continue; // ปิดเมื่อมีไฟล์ใหม่ ไม่ใช่ตามเวลา
     const when = Math.max(c.endAt, Date.now() + 5_000);
     await chrome.alarms.create(`${ALARM_PREFIX}${c.id}`, { when });
   }
@@ -47,22 +50,28 @@ export async function runScheduledFtRefresh(): Promise<void> {
   console.log('[billing] Ft auto refresh', ok);
 }
 
-export async function catchupPendingCycles(): Promise<void> {
-  await ensureCurrentCycle();
-  await scheduleFtRefreshAlarm();
-  void runScheduledFtRefresh().catch((err) => console.warn('[billing] Ft refresh', err));
+/** รอบจบแล้วแต่ไฟล์ของปลั๊กในบิลยังไม่ถึงสิ้นรอบ — ยังไม่ต้องคำนวณซ้ำ */
+async function isWaitingForImport(cycle: BillingCycle): Promise<boolean> {
+  const waiting = (await getReport(cycle.id))?.waiting;
+  if (waiting?.endAt !== cycle.endAt) return false;
+  const { deviceIds } = await getBillingProfile();
+  const imports = await listEnergyImports();
+  return waiting.energy.some((d) => {
+    if (!d.awaitingImport || !deviceIds.includes(d.deviceId)) return false;
+    const file = imports.find((i) => i.deviceId === d.deviceId);
+    return !file || importCoveredTo(file) < cycle.endAt;
+  });
+}
 
-  const cycles = await listCycles();
-  const now = Date.now();
-
-  for (const cycle of cycles) {
+async function billEndedCyclesNow(): Promise<void> {
+  for (const cycle of await listCycles()) {
     if (cycle.status === 'completed') continue;
     const report = await getReport(cycle.id);
-    if (report) {
+    if (report && report.asOfMs == null) {
       await upsertCycle({ ...cycle, status: 'completed' });
       continue;
     }
-    if (now < cycle.endAt) continue;
+    if (Date.now() < cycle.endAt || (await isWaitingForImport(cycle))) continue;
 
     try {
       await runBillingForCycle(cycle);
@@ -74,14 +83,26 @@ export async function catchupPendingCycles(): Promise<void> {
   await scheduleCycleAlarms();
 }
 
+let billing: Promise<void> = Promise.resolve();
+
+/** ปิดรอบที่จบแล้ว — ทำทีละครั้ง เพราะ alarm, ไฟล์ใหม่ และการเปิด service worker มาพร้อมกันได้ */
+export function billEndedCycles(): Promise<void> {
+  const run = billing.then(billEndedCyclesNow);
+  billing = run.catch(() => undefined);
+  return run;
+}
+
+export async function catchupPendingCycles(): Promise<void> {
+  await ensureCurrentCycle();
+  await scheduleFtRefreshAlarm();
+  void runScheduledFtRefresh().catch((err) => console.warn('[billing] Ft refresh', err));
+  await billEndedCycles();
+}
+
 export function isBillingAlarm(name: string): boolean {
   return name.startsWith(ALARM_PREFIX);
 }
 
 export function isFtRefreshAlarm(name: string): boolean {
   return name === FT_REFRESH_ALARM;
-}
-
-export function cycleIdFromAlarm(name: string): string {
-  return name.slice(ALARM_PREFIX.length);
 }

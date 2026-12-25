@@ -74,9 +74,17 @@ export type BillingReport = {
   ftMonthKey: string;
   ftBahtPerKwh: number;
   ftSource: 'seed' | 'auto' | 'manual';
-  perDevice: { deviceId: string; name?: string; kWh: number; source?: string }[];
+  /** excludes: มิเตอร์ย่อยที่หักออกจากหน่วยของเครื่องนี้แล้ว */
+  perDevice: { deviceId: string; name?: string; kWh: number; source?: string; excludes?: string[] }[];
   totalKWh: number;
   breakdown: import('./calculator').BillBreakdown;
+  /** ยอดชั่วคราวถึงเวลานี้ — มีค่าเมื่อรอบยังไม่ปิด */
+  asOfMs?: number;
+  /**
+   * รอบจบแล้วแต่รอไฟล์นำเข้า — เก็บหน่วยของทุกเครื่อง (ก่อนหักมิเตอร์ซ้อน) ไว้ใช้ตอนปิดรอบ
+   * เพราะมิเตอร์จำประวัติได้แค่ ~31 วัน
+   */
+  waiting?: { endAt: number; energy: import('./aggregate').DeviceEnergyResult[] };
   /** True when POWCT history did not fully cover [startAt, endAt). */
   energyIncomplete?: boolean;
   /** First covered instant when energyIncomplete. */

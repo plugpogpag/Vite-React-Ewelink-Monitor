@@ -2,10 +2,14 @@ import { calculateBill } from './calculator';
 import { aggregateEnergy } from './aggregate';
 import { ensureFtForMonth } from './ensureFt';
 import { ftMonthKeyForCycle } from './ftMonth';
-import { getBillingProfile, saveReport, upsertCycle } from './store';
+import { getBillingProfile, getReport, listCycles, saveReport, upsertCycle } from './store';
 import type { BillingCycle, BillingReport } from './types';
-import { buildDefaultCycle } from './cycle';
+import { nextCycleFromPrevious } from './cycle';
 import { resolveDeviceNames } from '@/utils/api';
+import { sumKwh } from './money';
+import { loadSubMeterRules, netPeriodKwh } from './subMeters';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** Which Ft month a cycle will use, respecting profile mode. */
 export function resolveFtMonthKeyForCycle(
@@ -26,11 +30,35 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
   const ftMonthKey = resolveFtMonthKeyForCycle(cycle, profile);
   const ft = await ensureFtForMonth(ftMonthKey, profile.tariffId, profile);
 
-  const { perDevice, totalKWh, incomplete, coveredFromMs } = await aggregateEnergy(
-    profile.deviceIds,
+  // ก่อนจบรอบ: รวมถึงสิ้นชั่วโมงปัจจุบัน เพื่อไม่ให้ชั่วโมงที่ยังมาไม่ถึงนับเป็นข้อมูลขาด
+  const now = Date.now();
+  const beforeEnd = now < cycle.endAt;
+  const energyEndAt = Math.min(cycle.endAt, Math.ceil(now / HOUR_MS) * HOUR_MS);
+  const waited = beforeEnd ? undefined : (await getReport(cycle.id))?.waiting;
+  const earlier =
+    waited?.endAt === cycle.endAt
+      ? waited.energy.filter((d) => !d.awaitingImport && profile.deviceIds.includes(d.deviceId))
+      : [];
+  const settled = earlier.filter((d) => !d.incomplete);
+  const settledIds = settled.map((d) => d.deviceId);
+  const aggregated = await aggregateEnergy(
+    profile.deviceIds.filter((id) => !settledIds.includes(id)),
     cycle.startAt,
-    cycle.endAt,
+    energyEndAt,
   );
+  // ดึงซ้ำช้าไปอาจหลุดต้นรอบ — ค่าที่มากกว่าคือครอบคลุมชั่วโมงมากกว่า
+  const fetched = aggregated.perDevice.map((d) => {
+    const before = earlier.find((e) => e.deviceId === d.deviceId);
+    return before && before.kWh > d.kWh ? before : d;
+  });
+  const energy = [...settled, ...fetched].sort(
+    (a, b) => profile.deviceIds.indexOf(a.deviceId) - profile.deviceIds.indexOf(b.deviceId),
+  );
+  const waitForImport = !beforeEnd && energy.some((d) => d.awaitingImport);
+  const incomplete = energy.some((d) => d.incomplete);
+  const coveredFromMs = energy.reduce((max, d) => Math.max(max, d.coveredFromMs), cycle.startAt);
+  const { perDevice, netted } = netPeriodKwh(energy, await loadSubMeterRules());
+  const totalKWh = sumKwh(perDevice.map((d) => d.kWh));
 
   const deviceNames = await resolveDeviceNames(profile.deviceIds);
 
@@ -44,6 +72,8 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
   const report: BillingReport = {
     cycleId: cycle.id,
     createdAt: Date.now(),
+    asOfMs: beforeEnd || waitForImport ? now : undefined,
+    waiting: waitForImport ? { endAt: cycle.endAt, energy } : undefined,
     tariffId: profile.tariffId,
     ftMonthKey,
     ftBahtPerKwh: ft.bahtPerKwh,
@@ -51,6 +81,7 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
     perDevice: perDevice.map((d) => ({
       deviceId: d.deviceId,
       name: deviceNames[d.deviceId] ?? d.deviceId,
+      excludes: netted[d.deviceId],
       kWh: d.kWh,
       source: d.source,
     })),
@@ -61,16 +92,17 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
   };
 
   await saveReport(report);
-  await upsertCycle({ ...cycle, status: 'completed' });
+  if (beforeEnd) {
+    await upsertCycle({ ...cycle, status: 'pending' });
+    return report;
+  }
+  await upsertCycle({ ...cycle, status: waitForImport ? 'pending' : 'completed' });
 
-  // Ensure next pending cycle exists
-  const next = buildDefaultCycle(
-    (() => {
-      const shifted = new Date(cycle.endAt + 7 * 60 * 60 * 1000);
-      return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 };
-    })(),
-    profile.template,
-  );
+  // Ensure next pending cycle exists — รอบที่รอไฟล์อาจปิดหลังรอบถัดไปถูกสร้างหรือแก้วันแล้ว
+  if ((await listCycles()).some((c) => c.endAt > cycle.endAt)) return report;
+  let next = nextCycleFromPrevious(cycle, profile.template);
+  // รอบสั้นที่จบในเดือนเดียวกับที่เริ่ม จะได้ id เดิม — ข้ามไปเดือนถัดไป ไม่งั้นเขียนทับรอบนี้
+  if (next.id === cycle.id) next = nextCycleFromPrevious(next, profile.template);
   await upsertCycle(next);
 
   return report;

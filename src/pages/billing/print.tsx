@@ -68,7 +68,7 @@ function PrintApp() {
             title: '%',
             key: 'sharePercent',
             align: 'right',
-            render: (_: unknown, row: { kWh: number }) =>
+            render: (_: unknown, row) =>
               formatPercent(kwhSharePercent(row.kWh, report.totalKWh)),
           },
           {

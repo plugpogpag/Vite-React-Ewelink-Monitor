@@ -29,6 +29,8 @@ type Meter = {
   id: string;
   name: string;
   apikey?: string;
+  /** false = ไม่รองรับประวัติรายชั่วโมงจากคลาวด์ ใช้แค่ไฟล์ที่นำเข้า */
+  hourly?: boolean;
 };
 
 type FetchInput = {
@@ -55,9 +57,10 @@ export function useHoursKwhHistoryMutation() {
       for (let i = 0; i < meters.length; i += 1) {
         const meter = meters[i]!;
         let hourlyKwh: number[] = [];
-        let liveMissing = !meter.apikey;
+        const tryLive = Boolean(meter.apikey) && meter.hourly !== false;
+        let liveMissing = !tryLive;
 
-        if (meter.apikey) {
+        if (tryLive) {
           try {
             const payload = await queryClient.fetchQuery({
               queryKey: queryKeys.hoursKwh(meter.id, 0, asOfHourMs),
@@ -82,19 +85,23 @@ export function useHoursKwhHistoryMutation() {
           anchorDayMs: energyImport?.anchorDayMs,
         });
         if (rows.length === 0) {
-          throw new Error(`${meter.name}: ไม่มีประวัติหน่วย — ลองนำเข้าไฟล์จาก eWeLink Web`);
+          // ข้ามเครื่องนี้ไป แต่ยังแสดงเครื่องอื่นต่อ (เช่น ปลั๊กที่ไม่มีประวัติรายชั่วโมง)
+          warnings.push(`${meter.name}: ไม่มีประวัติหน่วย — นำเข้าไฟล์ XLSX จาก eWeLink Web`);
+        } else {
+          if (liveMissing) {
+            if (meter.hourly !== false) {
+              warnings.push(`${meter.name}: มิเตอร์ไม่คืนประวัติ ใช้ไฟล์ที่นำเข้าแทน`);
+            }
+          }
+          series.push({ deviceId: meter.id, rows });
         }
-        if (liveMissing) {
-          warnings.push(`${meter.name}: มิเตอร์ไม่คืนประวัติ ใช้ไฟล์ที่นำเข้าแทน`);
-        }
-
-        series.push({ deviceId: meter.id, rows });
 
         if (i < meters.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, FETCH_GAP_MS));
         }
       }
 
+      if (series.length === 0) throw new Error(warnings.join(' · ') || 'ไม่มีประวัติรายชั่วโมง');
       return { series, fetchedAt: asOf, warnings };
     },
   });

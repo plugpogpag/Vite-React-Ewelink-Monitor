@@ -7,10 +7,15 @@ export function enrichPerDeviceNames(
   perDevice: PerDeviceLine[],
   names: Record<string, string>,
 ): PerDeviceLine[] {
-  return perDevice.map((d) => ({
-    ...d,
-    name: names[d.deviceId] ?? d.name ?? d.deviceId,
-  }));
+  const nameOf = (id: string) =>
+    names[id] ?? perDevice.find((p) => p.deviceId === id)?.name ?? id;
+  return perDevice.map((d) => {
+    const base = names[d.deviceId] ?? d.name ?? d.deviceId;
+    return {
+      ...d,
+      name: d.excludes?.length ? `${base} (ไม่รวม ${d.excludes.map(nameOf).join(', ')})` : base,
+    };
+  });
 }
 
 export function deviceNameLabel(

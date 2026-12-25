@@ -1,9 +1,10 @@
 import {
   fetchDeviceStatus,
   requestHoursKwh,
-  resolveDeviceApikeys,
+  resolveDeviceThings,
+  type DeviceThing,
 } from '@/utils/api';
-import { getEnergyImportForDevice } from './energyImportStore';
+import { getEnergyImportForDevice, importCoveredTo } from './energyImportStore';
 import { mergeHourlyAndImportKwh, type MergedEnergySource } from './mergeHourlyEnergy';
 import { getHoursKwhEndIndex } from './hoursKwhRows';
 import { parseHoursKwhData } from './parseHoursKwh';
@@ -19,6 +20,8 @@ export type DeviceEnergyResult = {
   source: EnergySource;
   incomplete: boolean;
   coveredFromMs: number;
+  /** ไม่มีประวัติบนคลาวด์ และไฟล์นำเข้ายังไม่ถึงสิ้นช่วง */
+  awaitingImport?: boolean;
 };
 
 function extractNestedString(payload: unknown, key: string): string | null {
@@ -54,19 +57,20 @@ export async function fetchDeviceEnergyKwh(
   startAt: number,
   endAt: number,
   asOfMs = Date.now(),
-  apikey?: string,
+  thing?: DeviceThing,
 ): Promise<{
   kWh: number;
   samples: number;
   source: EnergySource;
   incomplete: boolean;
   coveredFromMs: number;
+  awaitingImport: boolean;
 }> {
-  const key = apikey ?? (await resolveDeviceApikeys([deviceId]))[deviceId];
+  const key = thing?.apikey;
   const energyImport = await getEnergyImportForDevice(deviceId);
 
   let hourlyKwh: number[] = [];
-  if (key) {
+  if (key && thing.hourly) {
     try {
       const end = getHoursKwhEndIndex(startAt, asOfMs);
       const updated = await requestHoursKwh(deviceId, key, { start: 0, end });
@@ -107,6 +111,8 @@ export async function fetchDeviceEnergyKwh(
     source: merged.source,
     incomplete: merged.incomplete,
     coveredFromMs: merged.coveredFromMs,
+    awaitingImport:
+      thing?.hourly === false && (!energyImport || importCoveredTo(energyImport) < endAt),
   };
 }
 
@@ -123,18 +129,18 @@ export async function aggregateEnergy(
 }> {
   const delayMs = options?.delayMs ?? 600;
   const asOfMs = options?.asOfMs ?? Date.now();
-  const apikeys = await resolveDeviceApikeys(deviceIds);
+  const things = await resolveDeviceThings(deviceIds);
   const perDevice: DeviceEnergyResult[] = [];
 
   for (let i = 0; i < deviceIds.length; i += 1) {
     const deviceId = deviceIds[i]!;
     if (i > 0) await new Promise((r) => setTimeout(r, delayMs));
-    const { kWh, samples, source, incomplete, coveredFromMs } = await fetchDeviceEnergyKwh(
+    const { kWh, samples, source, incomplete, coveredFromMs, awaitingImport } = await fetchDeviceEnergyKwh(
       deviceId,
       startAt,
       endAt,
       asOfMs,
-      apikeys[deviceId],
+      things.get(deviceId),
     );
     perDevice.push({
       deviceId,
@@ -144,6 +150,7 @@ export async function aggregateEnergy(
       source,
       incomplete,
       coveredFromMs,
+      awaitingImport,
     });
   }
 

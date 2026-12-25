@@ -31,6 +31,7 @@ import { tokens } from '@/theme/theme';
 import WsMonitorPanel from '@/pages/popup/WsMonitorPanel';
 
 const BillingPopupSummary = lazy(() => import('@/pages/billing/BillingPopupSummary'));
+const ImportReminder = lazy(() => import('@/pages/billing/ImportReminder'));
 
 const { Text } = Typography;
 
@@ -157,6 +158,10 @@ export default function DashboardView() {
             { label: 'Monitor', value: 'monitor' },
           ]}
         />
+
+        <Suspense fallback={null}>
+          <ImportReminder devices={devices} />
+        </Suspense>
 
         {tab === 'devices' ? (
           <Segmented

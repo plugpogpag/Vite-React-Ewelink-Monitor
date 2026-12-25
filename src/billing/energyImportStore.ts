@@ -1,6 +1,7 @@
 import type { ExportHourPoint } from './parseEwelinkExport';
 
-const IMPORTS_KEY = 'billing_energy_imports';
+export const IMPORTS_KEY = 'billing_energy_imports';
+const HOUR_MS = 60 * 60 * 1000;
 
 export type EnergyImport = {
   id: string;
@@ -15,6 +16,15 @@ export type EnergyImport = {
   newestDayMs: number;
   points: ExportHourPoint[];
 };
+
+/**
+ * ไฟล์มีข้อมูลจริงถึงเวลาไหน — ไฟล์ของปลั๊ก S61 ใส่ชั่วโมงที่ยังมาไม่ถึงของวันนั้นมาเป็น 0
+ * จึงนับไม่เกินเวลาที่นำเข้า
+ */
+export function importCoveredTo(energyImport: EnergyImport): number {
+  const last = energyImport.points.at(-1);
+  return last ? Math.min(last.startMs + HOUR_MS, energyImport.uploadedAt) : 0;
+}
 
 export async function listEnergyImports(): Promise<EnergyImport[]> {
   const result = await chrome.storage.local.get(IMPORTS_KEY);
