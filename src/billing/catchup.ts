@@ -1,17 +1,26 @@
 import { listCycles, getReport, getBillingProfile, upsertCycle } from './store';
-import { buildDefaultCycle } from './cycle';
+import { buildDefaultCycle, latestCycle, nextCycleFromPrevious } from './cycle';
 import { importCoveredTo, listEnergyImports } from './energyImportStore';
 import { refreshFtAuto } from './ensureFt';
 import { ftMonthKeyForCycle } from './ftMonth';
-import { markCycleFailed, runBillingForCycle } from './runBilling';
+import { isWaitingFor, markCycleFailed, runBillingForCycle } from './runBilling';
 import type { BillingCycle } from './types';
 
 const ALARM_PREFIX = 'billing-cycle-end:';
 export const FT_REFRESH_ALARM = 'billing-ft-refresh';
 
+/** ต้องมีรอบที่เปิดอยู่เสมอ ไม่งั้นบิลรอบถัดไปจะไม่ถูกคิดเอง */
 export async function ensureCurrentCycle(): Promise<void> {
   const cycles = await listCycles();
-  if (cycles.length > 0) return;
+  for (const c of cycles) {
+    // รอบที่จบแล้วแต่รอไฟล์ ไม่นับเป็นรอบที่เปิดอยู่
+    if (c.status === 'pending' && !(await isWaitingForImport(c))) return;
+  }
+  if (cycles.length > 0) {
+    const latest = latestCycle(cycles);
+    if (latest.status !== 'failed') await upsertCycle(nextCycleFromPrevious(latest, cycles));
+    return;
+  }
   const profile = await getBillingProfile();
   const shifted = new Date(Date.now() + 7 * 60 * 60 * 1000);
   const cycle = buildDefaultCycle(
@@ -53,7 +62,7 @@ export async function runScheduledFtRefresh(): Promise<void> {
 /** รอบจบแล้วแต่ไฟล์ของปลั๊กในบิลยังไม่ถึงสิ้นรอบ — ยังไม่ต้องคำนวณซ้ำ */
 async function isWaitingForImport(cycle: BillingCycle): Promise<boolean> {
   const waiting = (await getReport(cycle.id))?.waiting;
-  if (waiting?.endAt !== cycle.endAt) return false;
+  if (!waiting || !isWaitingFor(waiting, cycle)) return false;
   const { deviceIds } = await getBillingProfile();
   const imports = await listEnergyImports();
   return waiting.energy.some((d) => {

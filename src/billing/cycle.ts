@@ -97,10 +97,14 @@ export function nextCycleFromPrevious(prev: BillingCycle, cycles: BillingCycle[]
   };
 }
 
+export function latestCycle(cycles: BillingCycle[]): BillingCycle {
+  return cycles.reduce((a, b) => (b.endAt > a.endAt ? b : a));
+}
+
 /** รอบที่แก้ไขได้ — ถ้ารอบล่าสุดปิดแล้ว ให้รอบใหม่ที่ต่อจากบิลนั้น ไม่ใช่ตัวบิลที่ปิดแล้ว */
 export function editableCycle(cycles: BillingCycle[]): BillingCycle | null {
   const pending = cycles.find((c) => c.status === 'pending');
   if (pending || cycles.length === 0) return pending ?? null;
-  const latest = cycles.reduce((a, b) => (b.endAt > a.endAt ? b : a));
+  const latest = latestCycle(cycles);
   return latest.status === 'completed' ? nextCycleFromPrevious(latest, cycles) : latest;
 }
