@@ -21,7 +21,7 @@ export default function PopupApp() {
       if (!res?.ok) {
         throw new Error(res?.error || 'เข้าสู่ระบบไม่สำเร็จ');
       }
-      await queryClient.invalidateQueries({ queryKey: queryKeys.auth() });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.all });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (/message port closed|Extension context invalidated/i.test(msg)) {
@@ -54,5 +54,11 @@ export default function PopupApp() {
     );
   }
 
-  return <DashboardView />;
+  return (
+    <DashboardView
+      onLogin={() => void handleLogin()}
+      loginLoading={loginLoading}
+      loginError={loginError}
+    />
+  );
 }

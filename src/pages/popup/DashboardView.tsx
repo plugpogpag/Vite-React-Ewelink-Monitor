@@ -25,6 +25,7 @@ import { useDeviceRealtimeSync } from '@/hooks/useDeviceRealtimeSync';
 import { queryKeys } from '@/hooks/queryKeys';
 import { useLanTransport } from '@/hooks/useLanTransport';
 import { logout } from '@/utils/api';
+import { SessionExpiredError } from '@/utils/ewelink';
 import { classifyDevice } from '@/utils/deviceKind';
 import { pickDeviceSource } from '@/utils/lanTransport';
 import { clearWsTraffic } from '@/utils/ewelinkWsTraffic';
@@ -46,13 +47,24 @@ function BillingTabFallback() {
   );
 }
 
-export default function DashboardView() {
+type Props = {
+  onLogin: () => void;
+  loginLoading: boolean;
+  loginError: string | null;
+};
+
+export default function DashboardView({ onLogin, loginLoading, loginError }: Props) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<PopupTab>('devices');
   const { settings, snapshots, agentOk, wsState, setMode } = useLanTransport(tab !== 'billing');
   const mode = settings?.mode ?? 'auto';
   const monitorSource = mode === 'lan' ? 'lan' : 'cloud';
-  const { data: families = [], isLoading: familiesLoading } = useFamiliesQuery(true);
+  const {
+    data: families = [],
+    isLoading: familiesLoading,
+    error: familiesError,
+    refetch: refetchFamilies,
+  } = useFamiliesQuery(true);
   const [familyId, setFamilyId] = useState<string | undefined>();
 
   const activeFamilyId = familyId ?? families[0]?.id;
@@ -61,6 +73,7 @@ export default function DashboardView() {
     data: devices = [],
     isLoading: devicesLoading,
     isFetching: devicesFetching,
+    error: devicesError,
     refetch: refetchDevices,
   } = useDevicesQuery(activeFamilyId);
 
@@ -90,7 +103,11 @@ export default function DashboardView() {
     queryClient.removeQueries({ predicate: (q) => q.queryKey[1] !== queryKeys.auth()[1] });
   };
 
+  const loadError = familiesError ?? devicesError;
+  const sessionExpired = [familiesError, devicesError].some((e) => e instanceof SessionExpiredError);
+
   const handleRefresh = () => {
+    if (familiesError) void refetchFamilies();
     void refetchDevices();
   };
 
@@ -177,6 +194,20 @@ export default function DashboardView() {
               { label: 'cloud', value: 'cloud' },
               { label: 'LAN', value: 'lan' },
             ]}
+          />
+        ) : null}
+
+        {sessionExpired ? (
+          <Alert
+            type="warning"
+            showIcon
+            message="เซสชัน eWeLink หมดอายุ"
+            description={loginError ?? 'เข้าสู่ระบบใหม่เพื่อใช้ cloud และคำนวณบิล'}
+            action={
+              <Button size="small" type="primary" loading={loginLoading} onClick={onLogin}>
+                เข้าสู่ระบบใหม่
+              </Button>
+            }
           />
         ) : null}
 
@@ -293,7 +324,15 @@ export default function DashboardView() {
             ) : null}
 
             {!listLoading && devices.length === 0 ? (
-              <Empty description="ไม่พบอุปกรณ์ในบ้านนี้" />
+              <Empty
+                description={
+                  sessionExpired
+                    ? 'เข้าสู่ระบบใหม่เพื่อดูอุปกรณ์'
+                    : loadError && mode !== 'lan'
+                      ? `โหลดอุปกรณ์ไม่สำเร็จ: ${loadError.message}`
+                      : 'ไม่พบอุปกรณ์ในบ้านนี้'
+                }
+              />
             ) : null}
 
             <Row gutter={[12, 12]}>
