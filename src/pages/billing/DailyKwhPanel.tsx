@@ -5,6 +5,8 @@ import {
   Button,
   Card,
   DatePicker,
+  Input,
+  Popconfirm,
   Segmented,
   Select,
   Space,
@@ -23,10 +25,11 @@ import {
   type PivotedHistoryRow,
 } from '@/billing/energyHistoryPivot';
 import {
-  applySubMeterNetting,
+  buildProfileSeries,
+  idsForTotal,
   loadSubMeterRules,
+  meterIdsToFetch,
   saveSubMeterRules,
-  withRequiredSubMeters,
   type SubMeterRule,
 } from '@/billing/subMeters';
 import { computeEnergyHistoryStats } from '@/billing/energyHistoryStats';
@@ -53,8 +56,8 @@ const { RangePicker } = DatePicker;
 
 const HOUR_MS = 60 * 60 * 1000;
 const EMPTY_SERIES: DeviceHourSeries[] = [];
-const EMPTY_RULES: SubMeterRule[] = [];
-const SUB_METER_RULES_KEY = ['energySubMeterRules'] as const;
+const EMPTY_PROFILES: SubMeterRule[] = [];
+const PROFILES_KEY = ['energySubMeterRules'] as const;
 
 function startOfSelectedDayMs(d: Dayjs): number {
   return bangkokMs(d.year(), d.month() + 1, d.date(), 0, 0);
@@ -143,43 +146,74 @@ export default function DailyKwhPanel() {
     [meters],
   );
 
-  const [deviceIds, setDeviceIds] = useState<string[]>([]);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>('day');
   const [chartStyle, setChartStyle] = useState<ChartStyle>('line');
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(() => defaultRange());
   
   const queryClient = useQueryClient();
-  const { data: subRules = EMPTY_RULES } = useQuery({
-    queryKey: SUB_METER_RULES_KEY,
+  const { data: profiles = EMPTY_PROFILES } = useQuery({
+    queryKey: PROFILES_KEY,
     queryFn: loadSubMeterRules,
   });
-  const saveRules = useMutation({
-    mutationFn: async (next: SubMeterRule[]) => {
-      await saveSubMeterRules(next);
-      return next;
-    },
-    onSuccess: (next) => queryClient.setQueryData(SUB_METER_RULES_KEY, next),
-  });
-  const updateRules = (next: SubMeterRule[]) => {
-    queryClient.setQueryData(SUB_METER_RULES_KEY, next);
-    saveRules.mutate(next);
+  const saveProfiles = useMutation({ mutationFn: saveSubMeterRules });
+  const updateProfiles = (update: (prev: SubMeterRule[]) => SubMeterRule[]) => {
+    const next = update(queryClient.getQueryData<SubMeterRule[]>(PROFILES_KEY) ?? []);
+    queryClient.setQueryData(PROFILES_KEY, next);
+    saveProfiles.mutate(next);
   };
+  const updateProfile = (id: string, patch: Partial<SubMeterRule>) =>
+    updateProfiles((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+
+  /** ชื่อของทุกอย่างที่เลือกดูได้: มิเตอร์ และโปรไฟล์ที่ตั้งครบแล้ว */
+  const nameById = useMemo(() => {
+    const meterName = (id: string) => meterNameById[id] ?? id;
+    const ready = profiles.filter((p) => p.mainId && p.subIds.length > 0);
+    return {
+      ...meterNameById,
+      ...Object.fromEntries(
+        ready.map((p) => [
+          p.id,
+          p.name || `${meterName(p.mainId)} − ${p.subIds.map(meterName).join(', ')}`,
+        ]),
+      ),
+    };
+  }, [profiles, meterNameById]);
+  // โปรไฟล์ที่ถูกลบหรือยังตั้งไม่ครบ หลุดจากรายการที่เลือกเอง
+  const selectedIds = useMemo(
+    () => pickedIds.filter((id) => id in nameById),
+    [pickedIds, nameById],
+  );
 
   const mutation = useHoursKwhHistoryMutation();
-  const netResult = useMemo(
-    () => applySubMeterNetting(mutation.data?.series ?? EMPTY_SERIES, subRules),
-    [mutation.data?.series, subRules],
+  const profileResult = useMemo(
+    () =>
+      buildProfileSeries(
+        mutation.data?.series ?? EMPTY_SERIES,
+        profiles.filter((p) => selectedIds.includes(p.id)),
+      ),
+    [mutation.data?.series, profiles, selectedIds],
   );
-  // มิเตอร์ย่อยที่ไม่ได้เลือกถูกดึงมาเพื่อหักลบเท่านั้น ไม่ต้องแสดง
-  const series = useMemo(
-    () => netResult.series.filter((s) => deviceIds.includes(s.deviceId)),
-    [netResult.series, deviceIds],
+  const series = useMemo(() => {
+    const all = [...(mutation.data?.series ?? EMPTY_SERIES), ...profileResult.series];
+    return selectedIds.flatMap((id) => all.find((s) => s.deviceId === id) ?? []);
+  }, [mutation.data?.series, profileResult.series, selectedIds]);
+  const totalIds = useMemo(
+    () => idsForTotal(series.map((s) => s.deviceId), profiles),
+    [series, profiles],
   );
+  const overlapNames = series
+    .filter((s) => !totalIds.includes(s.deviceId))
+    .map((s) => nameById[s.deviceId]);
+  const missingSubs = Object.entries(profileResult.missingSubs).map(
+    ([id, subs]) => `${nameById[id]} (${subs.map((sub) => nameById[sub] ?? sub).join(', ')})`,
+  );
+  const clampedHours = Object.values(profileResult.clampedHours).reduce((a, b) => a + b, 0);
   const fetchedAt = mutation.data?.fetchedAt ?? null;
 
   const singleMeterId = meters.length === 1 ? meters[0]!.id : null;
-  if (singleMeterId && deviceIds.length === 0) {
-    setDeviceIds([singleMeterId]);
+  if (singleMeterId && pickedIds.length === 0) {
+    setPickedIds([singleMeterId]);
   }
 
   const windowedSeries = useMemo((): DeviceHourSeries[] => {
@@ -195,21 +229,15 @@ export default function DailyKwhPanel() {
     if (!range?.[0] || !range[1] || windowedSeries.length === 0) return [];
     const { startAt, endAt } = hourWindow(range);
     if (viewMode === 'hour') {
-      return pivotHourlyHistory(windowedSeries, startAt, endAt);
+      return pivotHourlyHistory(windowedSeries, startAt, endAt, totalIds);
     }
     return pivotDailyHistoryFromHourly(
       windowedSeries,
       startOfSelectedDayMs(range[0]),
       startOfSelectedDayMs(range[1]),
+      totalIds,
     );
-  }, [windowedSeries, range, viewMode]);
-  const unnettedMains = useMemo(
-    () =>
-      subRules
-        .filter((r) => series.some((s) => s.deviceId === r.mainId) && !netResult.netted[r.mainId])
-        .map((r) => meterNameById[r.mainId] ?? r.mainId),
-    [subRules, series, netResult.netted, meterNameById],
-  );
+  }, [windowedSeries, range, viewMode, totalIds]);
 
   const rowsResetKey = useMemo(
     () =>
@@ -239,7 +267,7 @@ export default function DailyKwhPanel() {
 
   const onDevicesChange = (ids: string[]) => {
     mutation.reset();
-    setDeviceIds(ids);
+    setPickedIds(ids);
   };
 
   const onRangeChange = (value: [Dayjs, Dayjs] | null) => {
@@ -247,8 +275,8 @@ export default function DailyKwhPanel() {
   };
 
   const onFetch = () => {
-    if (deviceIds.length === 0) {
-      message.warning('เลือกมิเตอร์อย่างน้อย 1 เครื่อง');
+    if (selectedIds.length === 0) {
+      message.warning('เลือกมิเตอร์หรือโปรไฟล์อย่างน้อย 1 รายการ');
       return;
     }
     if (!range?.[0] || !range[1]) {
@@ -256,7 +284,7 @@ export default function DailyKwhPanel() {
       return;
     }
 
-    const selected = withRequiredSubMeters(deviceIds, subRules)
+    const selected = meterIdsToFetch(selectedIds, profiles)
       .map((id) => meters.find((m) => m.id === id))
       .filter((m): m is (typeof meters)[number] => Boolean(m));
     if (selected.length === 0) {
@@ -272,7 +300,7 @@ export default function DailyKwhPanel() {
             message.warning(data.warnings.join(' · '));
             return;
           }
-          message.success(`ดึงข้อมูล ${data.series.filter((s) => deviceIds.includes(s.deviceId)).length} มิเตอร์แล้ว`);
+          message.success(`ดึงข้อมูล ${selectedIds.length} รายการแล้ว`);
         },
         onError: (err) => {
           message.error(err instanceof Error ? err.message : 'ดึงประวัติหน่วยไม่สำเร็จ');
@@ -301,11 +329,8 @@ export default function DailyKwhPanel() {
       });
     }
     for (const id of series.map((s) => s.deviceId)) {
-      const subs = netResult.netted[id];
       cols.push({
-        title: subs
-          ? `${meterNameById[id] ?? id} (ไม่รวม ${subs.map((s) => meterNameById[s] ?? s).join(', ')})`
-          : (meterNameById[id] ?? id),
+        title: nameById[id],
         key: id,
         align: 'right',
         width: 120,
@@ -324,7 +349,7 @@ export default function DailyKwhPanel() {
       });
     }
     return cols;
-  }, [viewMode, series, meterNameById, netResult.netted]);
+  }, [viewMode, series, nameById]);
 
   return (
     <Card
@@ -342,70 +367,104 @@ export default function DailyKwhPanel() {
 
         {meters.length > 1 ? (
           <div>
-            <Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
-              มิเตอร์ซ้อน — หักหน่วยของมิเตอร์ย่อย (เช่น ปลั๊กไฟ) ออกจากมิเตอร์หลัก (เช่น ทั้งชั้น) ทุกชั่วโมง
+            <Text strong style={{ display: 'block', fontSize: 13 }}>
+              โปรไฟล์หักมิเตอร์ย่อย (ถ้ามี)
             </Text>
+            <Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+              ใช้เมื่อมีมิเตอร์ตัวหนึ่ง (มิเตอร์ย่อย) ต่ออยู่หลังมิเตอร์อีกตัว (มิเตอร์หลัก) และอยากดูหน่วยส่วนที่เหลือ
+            </Text>
+            <ul style={{ margin: '4px 0 8px', paddingLeft: 20, listStyle: 'disc', fontSize: 12, color: tokens.brand.slate500 }}>
+              <li>มิเตอร์ทุกตัวแสดงยอดเต็มของตัวเองเสมอ</li>
+              <li>
+                โปรไฟล์แสดงมิเตอร์หลักลบมิเตอร์ย่อยทีละชั่วโมง เช่น มิเตอร์หลัก 5 หน่วย มิเตอร์ย่อย 1.5 หน่วย
+                โปรไฟล์จะแสดง 3.5 หน่วย
+              </li>
+              <li>สร้างแล้วเลือกได้ในช่อง “มิเตอร์หรือโปรไฟล์ที่ต้องการดู” ด้านล่าง</li>
+              <li>เลือกมิเตอร์กับโปรไฟล์พร้อมกันได้ ช่อง “รวม” จะไม่นับหน่วยที่ซ้อนกันซ้ำ</li>
+              <li>ชั่วโมงที่มิเตอร์ย่อยไม่มีข้อมูล จะไม่ถูกหัก</li>
+              <li>บิลที่มีทั้งมิเตอร์หลักและมิเตอร์ย่อยของโปรไฟล์ ระบบหักให้เอง ไม่คิดเงินซ้ำ</li>
+            </ul>
             <Space direction="vertical" size="small">
-              {subRules.map((rule, idx) => (
-                <Space key={rule.mainId || idx} wrap>
+              {profiles.map((profile) => (
+                <Space key={profile.id} wrap>
+                  <Input
+                    aria-label="ชื่อโปรไฟล์"
+                    style={{ width: 140 }}
+                    placeholder="ตั้งชื่อโปรไฟล์"
+                    maxLength={60}
+                    defaultValue={profile.name}
+                    onBlur={(e) => updateProfile(profile.id, { name: e.target.value.trim() })}
+                    onPressEnter={(e) => e.currentTarget.blur()}
+                  />
                   <Select
-                    style={{ minWidth: 200 }}
+                    aria-label="มิเตอร์หลัก"
+                    style={{ minWidth: 160 }}
                     placeholder="มิเตอร์หลัก"
-                    value={rule.mainId || undefined}
+                    value={profile.mainId || undefined}
                     onChange={(mainId: string) =>
-                      updateRules(subRules.map((r, i) => (i === idx ? { ...r, mainId } : r)))
+                      updateProfile(profile.id, {
+                        mainId,
+                        subIds: profile.subIds.filter((id) => id !== mainId),
+                      })
                     }
-                    options={meters
-                      .filter((m) => m.id === rule.mainId || !subRules.some((r) => r.mainId === m.id))
-                      .map((m) => ({ value: m.id, label: m.name }))}
+                    options={meters.map((m) => ({ value: m.id, label: m.name }))}
                   />
                   <Text type="secondary">−</Text>
                   <Select
+                    aria-label="มิเตอร์ย่อย"
                     mode="multiple"
-                    style={{ minWidth: 240 }}
+                    style={{ minWidth: 200 }}
                     placeholder="มิเตอร์ย่อย"
-                    value={rule.subIds}
-                    onChange={(subIds: string[]) =>
-                      updateRules(subRules.map((r, i) => (i === idx ? { ...r, subIds } : r)))
-                    }
+                    value={profile.subIds}
+                    onChange={(subIds: string[]) => updateProfile(profile.id, { subIds })}
                     options={meters
-                      .filter((m) => m.id !== rule.mainId)
+                      .filter((m) => m.id !== profile.mainId)
                       .map((m) => ({ value: m.id, label: m.name }))}
                   />
-                  <Button
-                    size="small"
-                    danger
-                    type="link"
-                    onClick={() => updateRules(subRules.filter((_, i) => i !== idx))}
+                  <Popconfirm
+                    title="ลบโปรไฟล์นี้?"
+                    description="ถ้าบิลมีทั้งมิเตอร์หลักและมิเตอร์ย่อยของโปรไฟล์นี้ บิลจะนับหน่วยที่ซ้อนกันซ้ำ และค่าไฟจะสูงเกินจริง"
+                    styles={{ root: { maxWidth: 340 } }}
+                    okText="ลบ"
+                    cancelText="ยกเลิก"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => updateProfiles((prev) => prev.filter((p) => p.id !== profile.id))}
                   >
-                    ลบ
-                  </Button>
+                    <Button size="small" danger type="link">
+                      ลบ
+                    </Button>
+                  </Popconfirm>
                 </Space>
               ))}
               <Button
                 size="small"
-                onClick={() => updateRules([...subRules, { mainId: '', subIds: [] }])}
+                onClick={() =>
+                  updateProfiles((prev) => [
+                    ...prev,
+                    { id: `profile:${crypto.randomUUID()}`, mainId: '', subIds: [] },
+                  ])
+                }
               >
-                + เพิ่มคู่มิเตอร์
+                + เพิ่มโปรไฟล์
               </Button>
             </Space>
           </div>
         ) : null}
 
-        {unnettedMains.length > 0 ? (
+        {missingSubs.length > 0 ? (
           <Alert
             type="warning"
             showIcon
-            message={`ยังไม่ได้หักมิเตอร์ย่อยออกจาก ${unnettedMains.join(', ')}`}
-            description="มิเตอร์ย่อยไม่มีประวัติรายชั่วโมงจากคลาวด์ — export ประวัติของมิเตอร์ย่อยจาก eWeLink Web แล้วนำเข้าที่การ์ด &quot;นำเข้าประวัติจาก eWeLink Web (XLSX)&quot; ด้านล่าง จากนั้นกดดึงข้อมูลใหม่"
+            message={`ยังไม่ได้หักบางมิเตอร์ เพราะไม่มีข้อมูล: ${missingSubs.join(' · ')}`}
+            description="ลองกดดึงข้อมูลใหม่ก่อน ถ้ายังขึ้นอยู่ ให้ export ประวัติของมิเตอร์ย่อยจาก eWeLink Web แล้วนำเข้าที่การ์ด &quot;นำเข้าประวัติจาก eWeLink Web (XLSX)&quot; ด้านล่าง จากนั้นกดดึงข้อมูลอีกครั้ง"
           />
         ) : null}
 
-        {Object.keys(netResult.clampedHours).length > 0 ? (
+        {clampedHours > 0 ? (
           <Alert
             type="warning"
             showIcon
-            message={`มี ${Object.values(netResult.clampedHours).reduce((a, b) => a + b, 0)} ชั่วโมงที่มิเตอร์ย่อยมากกว่ามิเตอร์หลัก (ปัดเป็น 0) — อาจเพราะเวลาบันทึกของสองเครื่องไม่ตรงกัน`}
+            message={`มี ${clampedHours} ชั่วโมงที่มิเตอร์ย่อยมากกว่ามิเตอร์หลัก (ปัดเป็น 0) — อาจเพราะเวลาบันทึกของสองเครื่องไม่ตรงกัน`}
           />
         ) : null}
 
@@ -430,20 +489,31 @@ export default function DailyKwhPanel() {
           </div>
           <div>
             <Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
-              มิเตอร์
+              มิเตอร์หรือโปรไฟล์ที่ต้องการดู
             </Text>
             <Select
               mode="multiple"
               allowClear
-              style={{ minWidth: 280 }}
-              placeholder="เลือกมิเตอร์ (หลายเครื่องได้)"
-              value={deviceIds}
+              style={{ width: 280 }}
+              placeholder="เลือกได้หลายรายการ"
+              value={selectedIds}
               onChange={onDevicesChange}
               maxTagCount="responsive"
-              options={meters.map((d) => ({
-                value: d.id,
-                label: `${d.name}${d.model ? ` · ${d.model}` : ''}`,
-              }))}
+              options={[
+                {
+                  label: 'โปรไฟล์',
+                  options: profiles
+                    .filter((p) => p.id in nameById)
+                    .map((p) => ({ value: p.id, label: nameById[p.id] })),
+                },
+                {
+                  label: 'มิเตอร์',
+                  options: meters.map((d) => ({
+                    value: d.id,
+                    label: `${d.name}${d.model ? ` · ${d.model}` : ''}`,
+                  })),
+                },
+              ].filter((group) => group.options.length > 0)}
               disabled={!authenticated || meters.length === 0 || mutation.isPending}
             />
           </div>
@@ -472,7 +542,7 @@ export default function DailyKwhPanel() {
             type="primary"
             icon={<ReloadOutlined />}
             loading={mutation.isPending}
-            disabled={!authenticated || deviceIds.length === 0 || !range}
+            disabled={!authenticated || selectedIds.length === 0 || !range}
             onClick={onFetch}
           >
             ดึงข้อมูล
@@ -484,13 +554,13 @@ export default function DailyKwhPanel() {
         ) : null}
 
         {fetchedAt == null && authenticated && meters.length > 0 ? (
-          <Text type="secondary">เลือกมิเตอร์และช่วงเวลา แล้วกดดึงข้อมูล</Text>
+          <Text type="secondary">เลือกมิเตอร์หรือโปรไฟล์และช่วงเวลา แล้วกดดึงข้อมูล</Text>
         ) : null}
 
         {rows.length > 0 && range ? (
           <>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              {series.map((s) => meterNameById[s.deviceId] ?? s.deviceId).join(' · ')}
+              {series.map((s) => nameById[s.deviceId]).join(' · ')}
               {fetchedAt
                 ? ` · ดึงเมื่อ ${new Date(fetchedAt).toLocaleString('th-TH', {
                     timeZone: 'Asia/Bangkok',
@@ -498,6 +568,9 @@ export default function DailyKwhPanel() {
                 : ''}
               {' · '}
               {rows.length} {viewMode === 'hour' ? 'ชั่วโมง' : 'วัน'}
+              {overlapNames.length > 0
+                ? ` · ยอดรวมไม่นับ ${overlapNames.join(', ')} เพราะซ้อนกับรายการอื่นที่เลือก`
+                : ''}
             </Text>
 
             {stats ? (
@@ -563,7 +636,8 @@ export default function DailyKwhPanel() {
                 rangeStartDayMs={startOfSelectedDayMs(range[0])}
                 rangeEndDayMs={startOfSelectedDayMs(range[1])}
                 deviceIds={deviceIdsInSeries}
-                deviceNameById={meterNameById}
+                totalIds={totalIds}
+                deviceNameById={nameById}
                 viewMode={viewMode}
                 chartStyle={chartStyle}
                 onChartStyleChange={setChartStyle}

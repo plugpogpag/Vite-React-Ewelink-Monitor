@@ -17,6 +17,8 @@ type Props = {
   rangeStartDayMs: number;
   rangeEndDayMs: number;
   deviceIds: string[];
+  /** รายการที่นับใน “รวมทุกมิเตอร์” */
+  totalIds: string[];
   deviceNameById: Record<string, string>;
 };
 
@@ -25,6 +27,7 @@ export default function EnergyHistoryHeatmap({
   rangeStartDayMs,
   rangeEndDayMs,
   deviceIds,
+  totalIds,
   deviceNameById,
 }: Props) {
   const deviceIdsKey = deviceIds.join('\0');
@@ -41,8 +44,14 @@ export default function EnergyHistoryHeatmap({
   }
 
   const matrix = useMemo(
-    () => buildDayHourHeatmap(series, rangeStartDayMs, rangeEndDayMs, source),
-    [series, rangeStartDayMs, rangeEndDayMs, source],
+    () =>
+      buildDayHourHeatmap(
+        source === 'total' ? series.filter((s) => totalIds.includes(s.deviceId)) : series,
+        rangeStartDayMs,
+        rangeEndDayMs,
+        source,
+      ),
+    [series, totalIds, rangeStartDayMs, rangeEndDayMs, source],
   );
 
   if (matrix.dayLabels.length === 0) return null;
