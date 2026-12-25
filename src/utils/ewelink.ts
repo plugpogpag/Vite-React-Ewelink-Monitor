@@ -122,6 +122,20 @@ export async function exchangeCode(
   return json.data;
 }
 
+/** บัญชีถูกถอนสิทธิ์หรือ token หมดอายุ — ต้องเข้าสู่ระบบใหม่เท่านั้น */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('เซสชัน eWeLink หมดอายุ — เข้าสู่ระบบใหม่');
+    this.name = 'SessionExpiredError';
+  }
+}
+
+function apiError(json: { error: number; msg?: string }, label: string): Error {
+  // 401 = token ใช้ไม่ได้, 402 = token หมดอายุ
+  if (json.error === 401 || json.error === 402) return new SessionExpiredError();
+  return new Error(json.msg || `${label} ${json.error}`);
+}
+
 export async function refreshAccessToken(
   region: EwelinkRegion,
   appId: string,
@@ -145,7 +159,7 @@ export async function refreshAccessToken(
   }>;
 
   if (json.error !== 0) {
-    throw new Error(json.msg || `Refresh error ${json.error}`);
+    throw apiError(json, 'Refresh error');
   }
 
   return json.data;
@@ -173,7 +187,7 @@ export async function ewelinkFetch<T>(
   const json = (await res.json()) as EwelinkResponse<T>;
 
   if (json.error !== 0) {
-    throw new Error(json.msg || `API error ${json.error}`);
+    throw apiError(json, 'API error');
   }
 
   return json.data;

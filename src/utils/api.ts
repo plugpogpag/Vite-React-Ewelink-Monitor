@@ -139,6 +139,8 @@ export async function startLogin(): Promise<void> {
     redirectUri,
   );
 
+  // อาจเข้าด้วยบัญชีอื่นโดยไม่ได้กดออกก่อน
+  await chrome.storage.local.remove(USER_APIKEY_KEY);
   await setTokens({
     accessToken: tokenData.accessToken,
     refreshToken: tokenData.refreshToken,
@@ -155,7 +157,7 @@ export function requestLoginFromBackground(): Promise<StartLoginResponse> {
 
 export async function logout() {
   await clearTokens();
-  await chrome.storage.local.remove('ewelink_user_apikey');
+  await chrome.storage.local.remove(USER_APIKEY_KEY);
 }
 
 const USER_APIKEY_KEY = 'ewelink_user_apikey';
