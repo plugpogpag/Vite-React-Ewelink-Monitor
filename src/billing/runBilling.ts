@@ -2,6 +2,7 @@ import { calculateBill } from './calculator';
 import { aggregateEnergy } from './aggregate';
 import { ensureFtForMonth } from './ensureFt';
 import { ftMonthKeyForCycle } from './ftMonth';
+import { projectEnergy } from './forecast';
 import { getBillingProfile, getReport, listCycles, saveReport, upsertCycle } from './store';
 import type { BillingCycle, BillingReport } from './types';
 import { nextCycleFromPrevious } from './cycle';
@@ -57,22 +58,33 @@ export async function runBillingForCycle(cycle: BillingCycle): Promise<BillingRe
   const waitForImport = !beforeEnd && energy.some((d) => d.awaitingImport);
   const incomplete = energy.some((d) => d.incomplete);
   const coveredFromMs = energy.reduce((max, d) => Math.max(max, d.coveredFromMs), cycle.startAt);
-  const { perDevice, netted } = netPeriodKwh(energy, await loadSubMeterRules());
+  const rules = await loadSubMeterRules();
+  const { perDevice, netted } = netPeriodKwh(energy, rules);
   const totalKWh = sumKwh(perDevice.map((d) => d.kWh));
 
   const deviceNames = await resolveDeviceNames(profile.deviceIds);
 
-  const breakdown = calculateBill({
-    tariffId: profile.tariffId,
-    kWh: totalKWh,
-    ftBahtPerKwh: ft.bahtPerKwh,
-    demandKw: profile.demandKwManual,
-  });
+  const billFor = (kWh: number) =>
+    calculateBill({
+      tariffId: profile.tariffId,
+      kWh,
+      ftBahtPerKwh: ft.bahtPerKwh,
+      demandKw: profile.demandKwManual,
+    });
+  const breakdown = billFor(totalKWh);
+
+  const projected = beforeEnd ? projectEnergy(energy, cycle.startAt, cycle.endAt) : null;
+  const forecastKwh =
+    projected && sumKwh(netPeriodKwh(projected, rules).perDevice.map((d) => d.kWh));
 
   const report: BillingReport = {
     cycleId: cycle.id,
     createdAt: Date.now(),
     asOfMs: beforeEnd || waitForImport ? now : undefined,
+    forecast:
+      forecastKwh == null
+        ? undefined
+        : { kWh: forecastKwh, grandTotal: billFor(forecastKwh).grandTotal },
     waiting: waitForImport ? { endAt: cycle.endAt, energy } : undefined,
     tariffId: profile.tariffId,
     ftMonthKey,

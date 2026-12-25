@@ -24,7 +24,7 @@ import DeviceSelector, { isEnergyMeterDevice } from './DeviceSelector';
 import FtSettingsPanel from './FtSettingsPanel';
 import ImportReminder from './ImportReminder';
 import TariffSelector from './TariffSelector';
-import { incompleteNote, preliminaryLabel } from './billingSummaryUtils';
+import { forecastLabel, incompleteNote, preliminaryLabel } from './billingSummaryUtils';
 import { billingFtMonthKey, computeFtLabel } from './billingSettingsUtils';
 
 const { Text } = Typography;
@@ -165,6 +165,7 @@ export default function BillingSettings() {
       const base = [
         `คำนวณแล้ว: ${formatKwh(report.totalKWh)} หน่วย · ${formatBaht(report.breakdown.grandTotal)} บาท · Ft ${formatMonthKeyBE(report.ftMonthKey)}`,
         preliminaryLabel(report),
+        forecastLabel(report),
       ]
         .filter(Boolean)
         .join(' · ');

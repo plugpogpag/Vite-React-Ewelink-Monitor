@@ -55,7 +55,7 @@ export default function BillingPopupSummary() {
     );
   }
 
-  const { line, ftLine } = buildBillingSummaryLines(profile, current, reports[current.id]);
+  const { line, ftLine, forecastLine } = buildBillingSummaryLines(profile, current, reports[current.id]);
 
   return (
     <Card
@@ -68,6 +68,11 @@ export default function BillingPopupSummary() {
           สรุปรอบบิล
         </Text>
         <Text style={{ fontSize: 12 }}>{line}</Text>
+        {forecastLine ? (
+          <Text strong style={{ fontSize: 12 }}>
+            {forecastLine}
+          </Text>
+        ) : null}
         <Text type="secondary" style={{ fontSize: 12 }}>
           {ftLine}
         </Text>

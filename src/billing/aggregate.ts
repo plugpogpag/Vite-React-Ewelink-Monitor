@@ -20,6 +20,8 @@ export type DeviceEnergyResult = {
   source: EnergySource;
   incomplete: boolean;
   coveredFromMs: number;
+  /** มีข้อมูลจริงถึงเวลานี้ (ไม่เกินสิ้นช่วง) */
+  coveredToMs: number;
   /** ไม่มีประวัติบนคลาวด์ และไฟล์นำเข้ายังไม่ถึงสิ้นช่วง */
   awaitingImport?: boolean;
 };
@@ -64,6 +66,7 @@ export async function fetchDeviceEnergyKwh(
   source: EnergySource;
   incomplete: boolean;
   coveredFromMs: number;
+  coveredToMs: number;
   awaitingImport: boolean;
 }> {
   const key = thing?.apikey;
@@ -111,6 +114,11 @@ export async function fetchDeviceEnergyKwh(
     source: merged.source,
     incomplete: merged.incomplete,
     coveredFromMs: merged.coveredFromMs,
+    coveredToMs: Math.min(
+      endAt,
+      asOfMs,
+      hourlyKwh.length > 0 || !energyImport ? asOfMs : importCoveredTo(energyImport),
+    ),
     awaitingImport:
       thing?.hourly === false && (!energyImport || importCoveredTo(energyImport) < endAt),
   };
@@ -135,7 +143,7 @@ export async function aggregateEnergy(
   for (let i = 0; i < deviceIds.length; i += 1) {
     const deviceId = deviceIds[i]!;
     if (i > 0) await new Promise((r) => setTimeout(r, delayMs));
-    const { kWh, samples, source, incomplete, coveredFromMs, awaitingImport } = await fetchDeviceEnergyKwh(
+    const { kWh, samples, source, incomplete, coveredFromMs, coveredToMs, awaitingImport } = await fetchDeviceEnergyKwh(
       deviceId,
       startAt,
       endAt,
@@ -150,6 +158,7 @@ export async function aggregateEnergy(
       source,
       incomplete,
       coveredFromMs,
+      coveredToMs,
       awaitingImport,
     });
   }

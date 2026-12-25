@@ -16,7 +16,7 @@ import { useAuthStatusQuery, useFamiliesQuery } from '@/hooks/useAuthQuery';
 import { useDevicesQuery } from '@/hooks/useDevicesQuery';
 import { formatBangkokRange, formatMonthKeyBE } from '@/utils/dateFormat';
 import { tokens } from '@/theme/theme';
-import { CYCLE_STATUS_LABEL, incompleteNote, preliminaryLabel } from './billingSummaryUtils';
+import { CYCLE_STATUS_LABEL, forecastLabel, incompleteNote, preliminaryLabel } from './billingSummaryUtils';
 
 const { Text, Title } = Typography;
 
@@ -88,6 +88,7 @@ export default function BillingHistory() {
   const selectedNotes = selected
     ? [
         preliminaryLabel(selected),
+        forecastLabel(selected),
         incompleteNote(selected, cycles.find((c) => c.id === selected.cycleId)?.startAt),
       ].filter(Boolean)
     : [];

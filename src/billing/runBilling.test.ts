@@ -19,7 +19,7 @@ const midCycle = bangkokMs(2026, 12, 25, 13, 30);
 function energyReturns(kWh: number) {
   vi.mocked(aggregateEnergy).mockResolvedValue({
     perDevice: [
-      { deviceId: 'm', kWh, rawDays: 1, prorated: true, source: 'hours', incomplete: false, coveredFromMs: cycle.startAt },
+      { deviceId: 'm', kWh, rawDays: 1, prorated: true, source: 'hours', incomplete: false, coveredFromMs: cycle.startAt, coveredToMs: Date.now() },
     ],
     totalKWh: kWh,
     incomplete: false,
@@ -49,6 +49,9 @@ it('keeps the cycle open when billed before it ends, then bills it again at the 
   energyReturns(40);
   const report = await runBillingForCycle(cycle);
   expect(report.asOfMs).toBe(midCycle);
+  const share = (midCycle - cycle.startAt) / (cycle.endAt - cycle.startAt);
+  expect(report.forecast?.kWh).toBeCloseTo(40 / share, 1);
+  expect(report.forecast!.grandTotal).toBeGreaterThan(report.breakdown.grandTotal);
   expect(aggregateEnergy).toHaveBeenLastCalledWith(['m'], cycle.startAt, bangkokMs(2026, 12, 25, 14, 0));
 
   await catchupPendingCycles();
@@ -60,13 +63,14 @@ it('keeps the cycle open when billed before it ends, then bills it again at the 
   const final = await getReport(cycle.id);
   expect(final?.totalKWh).toBe(200);
   expect(final?.asOfMs).toBeUndefined();
+  expect(final?.forecast).toBeUndefined();
   expect(aggregateEnergy).toHaveBeenLastCalledWith(['m'], cycle.startAt, cycle.endAt);
   expect((await listCycles()).map((c) => c.status)).toEqual(['pending', 'completed']);
 });
 
 it('holds an ended cycle until the plug file covers it, reusing the meter reading taken at the end', async () => {
   const row = (deviceId: string, kWh: number, awaitingImport = false) => ({
-    deviceId, kWh, rawDays: 1, prorated: true, source: 'hours' as const, incomplete: false, coveredFromMs: cycle.startAt, awaitingImport,
+    deviceId, kWh, rawDays: 1, prorated: true, source: 'hours' as const, incomplete: false, coveredFromMs: cycle.startAt, coveredToMs: cycle.endAt, awaitingImport,
   });
   const returns = (...perDevice: ReturnType<typeof row>[]) =>
     vi.mocked(aggregateEnergy).mockResolvedValue({ perDevice, totalKWh: 0, incomplete: false, coveredFromMs: cycle.startAt });

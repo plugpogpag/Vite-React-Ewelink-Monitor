@@ -8,6 +8,7 @@ import { formatBangkokDateTime, formatBangkokRange, formatMonthKeyBE } from '@/u
 export type BillingSummaryLines = {
   line: string;
   ftLine: string;
+  forecastLine: string;
 };
 
 export const CYCLE_STATUS_LABEL: Record<BillingCycle['status'], string> = {
@@ -25,6 +26,13 @@ export function preliminaryLabel(report: BillingReport): string {
     return `ยอดชั่วคราว รอไฟล์นำเข้าของ ${names.join(', ')}`;
   }
   return report.asOfMs == null ? '' : `ยอดชั่วคราวถึง ${formatBangkokDateTime(report.asOfMs)}`;
+}
+
+/** ยอดคาดการณ์สิ้นรอบ — ว่างเมื่อไม่มี */
+export function forecastLabel(report: BillingReport): string {
+  return report.forecast
+    ? `คาดสิ้นรอบประมาณ ${formatKwh(report.forecast.kWh)} หน่วย · ${formatBaht(report.forecast.grandTotal)} บาท`
+    : '';
 }
 
 /** คำอธิบายข้อมูลหน่วยที่ขาด — ว่างเมื่อข้อมูลครบ */
@@ -58,6 +66,7 @@ export function buildBillingSummaryLines(
     return {
       line: `${formatBangkokRange(cycle.startAt, cycle.endAt)} · ${formatKwh(report.totalKWh)} หน่วย · ${formatBaht(report.breakdown.grandTotal)} บาท${preliminary && ` · ${preliminary}`}`,
       ftLine: `Ft เดือน ${formatMonthKeyBE(report.ftMonthKey ?? ftMonthKeyForCycle(cycle))} · ${formatFtRate(report.ftBahtPerKwh)} (${report.ftSource})`,
+      forecastLine: forecastLabel(report),
     };
   }
 
@@ -73,5 +82,6 @@ export function buildBillingSummaryLines(
     ftLine: ft
       ? `${monthLabel} · ${formatFtRate(ft.bahtPerKwh)} บาท/หน่วย`
       : `${monthLabel} · ยังไม่มีค่า (จะดึงตอนคำนวณ)`,
+    forecastLine: '',
   };
 }

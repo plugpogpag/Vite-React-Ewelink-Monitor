@@ -47,7 +47,9 @@ it('waits for a newer file when the import was made before the period ended', as
     anchorDayMs: 0,
     uploadedAt: endAt - 1,
   } as never);
-  expect((await aggregateEnergy(['d'], startAt, endAt)).perDevice[0]!.awaitingImport).toBe(true);
+  const [plug] = (await aggregateEnergy(['d'], startAt, endAt)).perDevice;
+  expect(plug!.awaitingImport).toBe(true);
+  expect(plug!.coveredToMs).toBe(endAt - 1);
 });
 
 it('still asks the cloud for a meter with hourly history', async () => {
