@@ -338,6 +338,18 @@ export function lanAgentSocketOpen(): boolean {
   return lanAgentWs?.readyState === 1; // WebSocket.OPEN
 }
 
+/** agent ส่งคำสั่งถึงเครื่องแล้ว แต่เครื่องตอบ error — agent รุ่นเก่ายังบอก ok:true */
+function deviceRejection(reply: unknown): Error | null {
+  const result = (reply as { result?: { status?: unknown; body?: { error?: unknown } | null } } | null)?.result;
+  const code = result?.body?.error;
+  if (typeof code === 'number' && code !== 0) {
+    return new Error(`อุปกรณ์ไม่รับคำสั่งผ่าน LAN (error ${code})`);
+  }
+  return typeof result?.status === 'number' && result.status >= 400
+    ? new Error(`อุปกรณ์ไม่รับคำสั่งผ่าน LAN (HTTP ${result.status})`)
+    : null;
+}
+
 /** Resolve a pending WS command ack, or parse a snapshot push. */
 export function dispatchLanAgentMessage(raw: string): LanDeviceSnapshot[] | null {
   try {
@@ -352,7 +364,9 @@ export function dispatchLanAgentMessage(raw: string): LanDeviceSnapshot[] | null
       const waiter = lanCommandWaiters.get(id);
       if (waiter) {
         lanCommandWaiters.delete(id);
-        if (body.ok) waiter.resolve();
+        const rejected = deviceRejection(body);
+        if (rejected) waiter.reject(rejected);
+        else if (body.ok) waiter.resolve();
         else {
           waiter.reject(
             new Error(typeof body.error === 'string' ? body.error : 'LAN command failed'),
@@ -532,7 +546,15 @@ export async function lanCommand(
   if (!res.ok) {
     const raw = await res.text().catch(() => '');
     if (log && raw) appendWsTraffic('in', raw);
-    throw new Error(`LAN agent error (${res.status})`);
+    let reply: unknown = null;
+    try {
+      reply = JSON.parse(raw);
+    } catch {
+      // ไม่ใช่ JSON — ใช้ข้อความตาม status
+    }
+    throw deviceRejection(reply) ?? new Error(`LAN agent error (${res.status})`);
   }
+  const rejected = deviceRejection(await res.json().catch(() => null));
+  if (rejected) throw rejected;
 }
 
